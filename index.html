@@ -256,6 +256,7 @@ tr.namerow td{color:var(--muted);font-weight:700;vertical-align:bottom;padding-t
 .carryx{color:var(--gold);font-weight:700;font-size:13px}
 .multx{margin-left:0;color:var(--gold);font-family:var(--font-num);font-size:18px;font-weight:800;white-space:nowrap}
 td .num{font-family:var(--font-num);font-size:21px;line-height:1.2}
+.npc{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .extra{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mini-step.big button{width:40px;height:40px;font-size:20px}
 .mini-step.big b{font-size:28px;min-width:40px}
@@ -355,7 +356,7 @@ const HOLES=18;
 const LS='vegas-local-v1';
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const clone=o=>JSON.parse(JSON.stringify(o));
-function blankHole(){return {par:4,s:[null,null,null,null],h:[0,0,0,0],partner:null,np:null,carry:0,mult:1,putt:null};}
+function blankHole(){return {par:4,s:[null,null,null,null],h:[0,0,0,0],partner:null,np:null,carry:0,npc:0,mult:1,putt:null};}
 function blankHoles(){return Array.from({length:HOLES},blankHole);}
 function defaultSetup(){return {me:null,date:'',course:'',names:['Aさん','Bさん','Cさん','Dさん'],order:[0,1,2,3],orderSet:false,lvSeen:false,mpSeen:false,lvOn:false,mpOn:false,puttOn:false,dispOrder:[0,1,2,3],mode:'rotate',fixedPartner:1,
   hcp:['none','none','none','none'],hcpPar:[0,1,2,3].map(()=>({3:0,4:1,5:2})),split:false,
@@ -440,9 +441,10 @@ function compute(i){
   // バーディー賞：バーディー以上の人1人につきそのチームに+1（両チームに出たら相殺）
   const bir=t.A.filter(k=>isBirdie(i,k)).length-t.B.filter(k=>isBirdie(i,k)).length;
   const base=front+back+np+bir, mult=Number(H.mult)||1, carry=Number(H.carry)||0;
-  // 持ち越し：ニアピンの人がいれば、その人のチームへ。いなければ勝ったチームへ（同点なら動かない）
-  const prod=base*mult, cs=H.np!=null?np:Math.sign(prod), ptsA=prod+cs*carry;
-  return {t,fa,ba,fb,bb,birA,birB,front,back,np,bir,base,mult,carry,cs,ptsA};
+  // 持ち越し：勝ったチームへ（同点なら動かない）。ニアピンの持ち越し：ニアピンの人のチームへ（どちらも倍率のあとに足す）
+  const npc=H.np!=null?(Number(H.npc)||0):0;
+  const prod=base*mult, cs=Math.sign(prod), ptsA=prod+cs*carry+np*npc;
+  return {t,fa,ba,fb,bb,birA,birB,front,back,np,bir,base,mult,carry,cs,npc,ptsA};
 }
 function playerPts(i){const r=compute(i); if(!r) return null;
   const out=[0,0,0,0]; r.t.A.forEach(k=>out[k]=r.ptsA); r.t.B.forEach(k=>out[k]=-r.ptsA); return out;}
@@ -546,11 +548,11 @@ async function flush(){
   flushing=false;
 }
 const holePatch=(i,o)=>({holes:{[i]:o}});
-function toDocHoles(holes){const m={};holes.forEach((h,i)=>{m[i]={par:h.par,s:{...h.s},h:{...h.h},partner:h.partner,np:h.np,carry:h.carry,mult:h.mult};});return m;}
+function toDocHoles(holes){const m={};holes.forEach((h,i)=>{m[i]={par:h.par,s:{...h.s},h:{...h.h},partner:h.partner,np:h.np,carry:h.carry,npc:h.npc||0,mult:h.mult};});return m;}
 function fromDoc(d){const dh=d.holes||{};
   return {setup:fixSetup(clone(d.setup||defaultSetup())),
     holes:Array.from({length:HOLES},(_,i)=>{const h=dh[i]||{};return {par:h.par||4,s:[0,1,2,3].map(k=>h.s&&h.s[k]!=null?h.s[k]:null),
-      h:[0,1,2,3].map(k=>h.h&&h.h[k]||0),partner:h.partner??null,np:h.np??null,carry:h.carry||0,mult:h.mult||1};})};}
+      h:[0,1,2,3].map(k=>h.h&&h.h[k]||0),partner:h.partner??null,np:h.np??null,carry:h.carry||0,npc:h.npc||0,mult:h.mult||1};})};}
 
 /* ---------- shared rounds ---------- */
 function joinRound(id){
@@ -791,7 +793,8 @@ function vHole(){
       <span class="k">ニアピン</span><span>${H.np==null?'なし':esc(N(H.np))}</span><span class="p">${sg(r.np)}</span>
       ${r.birA||r.birB?`<span class="k">バーディー賞</span><span>${[...r.t.A,...r.t.B].filter(k=>isBirdie(i,k)).map(N).map(esc).join('・')}</span><span class="p">${sg(r.bir)}</span>`:''}
       ${r.mult!==1?`<span class="k">倍率</span><span>${sg(r.base)} × ${r.mult}</span><span class="p">${sg(r.base*r.mult)}</span>`:''}
-      ${r.carry?`<span class="k">持ち越し</span><span>${H.np!=null?`ニアピン（${esc(N(H.np))}）のチームへ`:r.cs===0?'同点のため移動なし':'勝ったチームへ'}</span><span class="p">${f*r.cs>0?'+'+r.carry:f*r.cs<0?'−'+r.carry:'0'}</span>`:''}
+      ${r.carry?`<span class="k">持ち越し</span><span>${r.cs===0?'同点のため移動なし':'勝ったチームへ'}</span><span class="p">${f*r.cs>0?'+'+r.carry:f*r.cs<0?'−'+r.carry:'0'}</span>`:''}
+      ${r.npc?`<span class="k">ニアピン持ち越し</span><span>${esc(N(H.np))}のチームへ</span><span class="p">${f*r.np>0?'+'+r.npc:'−'+r.npc}</span>`:''}
     </div><div class="note">${mine?`ポイントは自分（${esc(N(me))}）のチームから見た数字です。`:'ポイントはチームA側から見た数字です。'}</div>`;
   }
   return `<section class="card">
@@ -805,7 +808,8 @@ function vHole(){
   <section class="card" id="players">${players}</section>
   ${kan}
   ${PT()?`<section class="card mine"><div class="row" style="justify-content:space-between"><div><div class="label">パット数（${esc(N(R.setup.me))}・自分用）</div><div class="note">計算には入りません</div></div><div class="step" id="putt"><button data-pd="-1" aria-label="パットを1減らす">−</button><span class="val">${H.putt??'–'}</span><button data-pd="1" aria-label="パットを1増やす">＋</button></div></div></section>`:''}
-  ${LV?`  <section class="card"><div class="label">ニアピン</div><div class="chips" id="np"><button class="chip" data-np="" aria-pressed="${H.np==null}">なし</button>${[0,1,2,3].map(k=>`<button class="chip" data-np="${k}" aria-pressed="${H.np===k}">${esc(N(k))}</button>`).join('')}</div></section>
+  ${LV?`  <section class="card"><div class="label">ニアピン</div><div class="chips" id="np"><button class="chip" data-np="" aria-pressed="${H.np==null}">なし</button>${[0,1,2,3].map(k=>`<button class="chip" data-np="${k}" aria-pressed="${H.np===k}">${esc(N(k))}</button>`).join('')}</div>
+    ${H.np!=null?`<div class="npc"><div><div class="label">ニアピンの持ち越しポイント</div><div class="note">${esc(N(H.np))}のチームに入ります</div></div><div class="mini-step big"><button data-x="npc" data-d="-1" aria-label="ニアピンの持ち越しを減らす">−</button><b>${Number(H.npc)||0}</b><button data-x="npc" data-d="1" aria-label="ニアピンの持ち越しを増やす">＋</button></div></div>`:''}</section>
   <section class="card"><div class="extra">
     <div><div class="label">持ち越しポイント</div><div class="mini-step big"><button data-x="carry" data-d="-1" aria-label="持ち越しを減らす">−</button><b>${Number(H.carry)||0}</b><button data-x="carry" data-d="1" aria-label="持ち越しを増やす">＋</button></div>${prevTie?`<div class="note">前のホールは同点でした</div>`:''}</div>
     <div><div class="label">倍率</div><div class="mini-step big"><button data-x="mult" data-d="-1" aria-label="倍率を下げる">−</button><b>×${Number(H.mult)||1}</b><button data-x="mult" data-d="1" aria-label="倍率を上げる">＋</button></div></div>
@@ -1307,7 +1311,7 @@ function vHelp(){
       <li><b>前</b>：前同士の差がそのまま点数</li>
       <li><b>後</b>：前で勝ったチームが後も勝てば+1。前が同点なら、後で勝ったチームに+1</li>
       <li><b>バーディー</b>：相手チームの前と後が入れ替わり、取った人のチームに+1</li>
-      <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに。<b>持ち越し</b>：前のホールが同点の時、勝ったチームに足す。ニアピンの人がいれば、ニアピンの人のチームに足す</li>
+      <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに。<b>持ち越し</b>：前のホールが同点の時、勝ったチームに足す。<b>ニアピンの持ち越し</b>：ニアピンの人を選ぶと入れられる。前のパー3でニアピンが出なかった分を、ニアピンの人のチームに足す</li>
       <li>ハンデを引いてもパーより良くはならない</li>
     </ul>
     <p class="ex"><b>例</b>　Aチーム 4と5、Bチーム 5と6 → 前は4対5でA+1、後も5対6でA+1 → <b>Aが+2</b></p>
@@ -1417,7 +1421,7 @@ function bind(){
       if(L.link&&curEv){const pid=L.link.members&&L.link.members[k]; if(!pid) return; Shared.setScore(L.link.code,pid,i,v);}
       mutate(r=>r.holes[i].s[k]=v,holePatch(i,{s:{[k]:v}}));};
     document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const f=b.dataset.x,d=+b.dataset.d;
-      const v=f==='carry'?Math.max(0,(Number(H.carry)||0)+d):Math.max(1,(Number(H.mult)||1)+d);
+      const v=f==='mult'?Math.max(1,(Number(H.mult)||1)+d):Math.max(0,(Number(H[f])||0)+d);
       mutate(r=>r.holes[i][f]=v,holePatch(i,{[f]:v}));});
     if($('putt')) $('putt').onclick=e=>{const b=e.target.closest('[data-pd]'); if(!b) return; const v=H.putt==null?2:Math.max(0,H.putt+(+b.dataset.pd)); mutate(r=>r.holes[i].putt=v,holePatch(i,{putt:v}));};
     if($('np')) $('np').onclick=e=>{const b=e.target.closest('[data-np]'); if(!b) return; const v=b.dataset.np===''?null:+b.dataset.np; mutate(r=>r.holes[i].np=v,holePatch(i,{np:v}));};
