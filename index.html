@@ -440,8 +440,9 @@ function compute(i){
   // バーディー賞：バーディー以上の人1人につきそのチームに+1（両チームに出たら相殺）
   const bir=t.A.filter(k=>isBirdie(i,k)).length-t.B.filter(k=>isBirdie(i,k)).length;
   const base=front+back+np+bir, mult=Number(H.mult)||1, carry=Number(H.carry)||0;
-  const prod=base*mult, ptsA=prod>0?prod+carry:prod<0?prod-carry:0;
-  return {t,fa,ba,fb,bb,birA,birB,front,back,np,bir,base,mult,carry,ptsA};
+  // 持ち越し：ニアピンの人がいれば、その人のチームへ。いなければ勝ったチームへ（同点なら動かない）
+  const prod=base*mult, cs=H.np!=null?np:Math.sign(prod), ptsA=prod+cs*carry;
+  return {t,fa,ba,fb,bb,birA,birB,front,back,np,bir,base,mult,carry,cs,ptsA};
 }
 function playerPts(i){const r=compute(i); if(!r) return null;
   const out=[0,0,0,0]; r.t.A.forEach(k=>out[k]=r.ptsA); r.t.B.forEach(k=>out[k]=-r.ptsA); return out;}
@@ -790,7 +791,7 @@ function vHole(){
       <span class="k">ニアピン</span><span>${H.np==null?'なし':esc(N(H.np))}</span><span class="p">${sg(r.np)}</span>
       ${r.birA||r.birB?`<span class="k">バーディー賞</span><span>${[...r.t.A,...r.t.B].filter(k=>isBirdie(i,k)).map(N).map(esc).join('・')}</span><span class="p">${sg(r.bir)}</span>`:''}
       ${r.mult!==1?`<span class="k">倍率</span><span>${sg(r.base)} × ${r.mult}</span><span class="p">${sg(r.base*r.mult)}</span>`:''}
-      ${r.carry?`<span class="k">持ち越し</span><span>${r.ptsA===0?'同点のため移動なし':'勝ったチームへ'}</span><span class="p">${f*r.ptsA>0?'+'+r.carry:f*r.ptsA<0?'−'+r.carry:'0'}</span>`:''}
+      ${r.carry?`<span class="k">持ち越し</span><span>${H.np!=null?`ニアピン（${esc(N(H.np))}）のチームへ`:r.cs===0?'同点のため移動なし':'勝ったチームへ'}</span><span class="p">${f*r.cs>0?'+'+r.carry:f*r.cs<0?'−'+r.carry:'0'}</span>`:''}
     </div><div class="note">${mine?`ポイントは自分（${esc(N(me))}）のチームから見た数字です。`:'ポイントはチームA側から見た数字です。'}</div>`;
   }
   return `<section class="card">
@@ -1306,7 +1307,7 @@ function vHelp(){
       <li><b>前</b>：前同士の差がそのまま点数</li>
       <li><b>後</b>：前で勝ったチームが後も勝てば+1。前が同点なら、後で勝ったチームに+1</li>
       <li><b>バーディー</b>：相手チームの前と後が入れ替わり、取った人のチームに+1</li>
-      <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに。<b>持ち越し</b>：前のホールが同点の時、勝ったチームに足す</li>
+      <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに。<b>持ち越し</b>：前のホールが同点の時、勝ったチームに足す。ニアピンの人がいれば、ニアピンの人のチームに足す</li>
       <li>ハンデを引いてもパーより良くはならない</li>
     </ul>
     <p class="ex"><b>例</b>　Aチーム 4と5、Bチーム 5と6 → 前は4対5でA+1、後も5対6でA+1 → <b>Aが+2</b></p>
