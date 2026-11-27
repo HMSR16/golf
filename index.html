@@ -855,9 +855,9 @@ function vHole(){
       <span class="k">前</span><span>${LA} ${r.fa}${sw(r.birB)} vs ${LB} ${r.fb}${sw(r.birA)}</span><span class="p">${sg(r.front)}</span>
       <span class="k">後</span><span>${LA} ${r.ba} vs ${LB} ${r.bb}　${r.front===0?(r.back>0?`前が同点・${LA}が後で勝ち`:r.back<0?`前が同点・${LB}が後で勝ち`:'加点なし'):r.back>0?`${LA}が前後とも勝ち`:r.back<0?`${LB}が前後とも勝ち`:'加点なし'}</span><span class="p">${sg(r.back)}</span>
       ${r.mult!==1&&!r.all?`<span class="k">倍率</span><span>前・後 ${sg(r.sc)} × ${r.mult}</span><span class="p">${sg(r.sc*r.mult)}</span>`:''}
-      <span class="k">ニアピン</span><span>${H.np==null?'なし':esc(N(H.np))}</span><span class="p">${sg(r.np)}</span>
-      ${r.birA||r.birB?`<span class="k">バーディー賞</span><span>${[...r.t.A,...r.t.B].filter(k=>isBirdie(i,k)).map(N).map(esc).join('・')}</span><span class="p">${sg(r.bir)}</span>`:''}
       ${r.carry?`<span class="k">持ち越し</span><span>${r.cs===0?'同点のため移動なし':'勝ったチームへ'}</span><span class="p">${f*r.cs>0?'+'+r.carry:f*r.cs<0?'−'+r.carry:'0'}</span>`:''}
+      ${r.birA||r.birB?`<span class="k">バーディー賞</span><span>${[...r.t.A,...r.t.B].filter(k=>isBirdie(i,k)).map(N).map(esc).join('・')}</span><span class="p">${sg(r.bir)}</span>`:''}
+      <span class="k">ニアピン</span><span>${H.np==null?'なし':esc(N(H.np))}</span><span class="p">${sg(r.np)}</span>
       ${r.npc?`<span class="k">ニアピン持ち越し</span><span>${esc(N(H.np))}のチームへ</span><span class="p">${f*r.np>0?'+'+r.npc:'−'+r.npc}</span>`:''}
       ${r.mult!==1&&r.all?`<span class="k">倍率</span><span>合計 ${sg(r.sub)} × ${r.mult}</span><span class="p">${sg(r.sub*r.mult)}</span>`:''}
     </div><div class="note">${mine?`ポイントは自分（${esc(N(me))}）のチームから見た数字です。`:'ポイントはチームA側から見た数字です。'}</div>`;
