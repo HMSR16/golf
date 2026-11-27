@@ -365,7 +365,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const clone=o=>JSON.parse(JSON.stringify(o));
 function blankHole(){return {par:4,s:[null,null,null,null],h:[0,0,0,0],partner:null,np:null,carry:0,npc:0,mult:1,putt:null};}
 function blankHoles(){return Array.from({length:HOLES},blankHole);}
-function defaultSetup(){return {me:null,date:'',course:'',names:['Aさん','Bさん','Cさん','Dさん'],order:[0,1,2,3],orderSet:false,lvSeen:false,mpSeen:false,lvOn:false,mpOn:false,puttOn:false,dispOrder:[0,1,2,3],mode:'rotate',fixedPartner:1,
+function defaultSetup(){return {me:null,date:'',course:'',names:['Aさん','Bさん','Cさん','Dさん'],order:[0,1,2,3],orderSet:false,lvSeen:false,mpSeen:false,lvOn:false,mpOn:false,puttOn:false,dispOrder:[0,1,2,3],multMode:'score',mode:'rotate',fixedPartner:1,
   hcp:['none','none','none','none'],hcpPar:[0,1,2,3].map(()=>({3:0,4:1,5:2})),split:false,
   hcp2:['none','none','none','none'],hcpPar2:[0,1,2,3].map(()=>({3:0,4:1,5:2})),
   mp:defaultMp(),ppOn:false,ppSeen:false,pp:{opps:[],hc:{}}};}
@@ -447,11 +447,14 @@ function compute(i){
   let np=0; if(H.np!=null){np=t.A.includes(H.np)?1:-1;}
   // バーディー賞：バーディー以上の人1人につきそのチームに+1（両チームに出たら相殺）
   const bir=t.A.filter(k=>isBirdie(i,k)).length-t.B.filter(k=>isBirdie(i,k)).length;
-  const base=front+back+np+bir, mult=Number(H.mult)||1, carry=Number(H.carry)||0;
+  const base=front+back+np+bir, sc=front+back, mult=Number(H.mult)||1, carry=Number(H.carry)||0, all=R.setup.multMode==='all';
   // 持ち越し：勝ったチームへ（同点なら動かない）。ニアピンの持ち越し：ニアピンの人のチームへ（どちらも倍率のあとに足す）
   const npc=H.np!=null?(Number(H.npc)||0):0;
-  const prod=base*mult, cs=Math.sign(prod), ptsA=prod+cs*carry+np*npc;
-  return {t,fa,ba,fb,bb,birA,birB,front,back,np,bir,base,mult,carry,cs,npc,ptsA};
+  // 倍率の対象：score＝前・後の勝敗だけに倍率をかけ、ニアピン・バーディー賞・持ち越しはあとで足す／all＝全部足してから倍率をかける
+  let cs, sub, ptsA;
+  if(all){cs=Math.sign(base); sub=base+cs*carry+np*npc; ptsA=sub*mult;}
+  else{cs=Math.sign(sc*mult+np+bir); sub=sc; ptsA=sc*mult+np+bir+cs*carry+np*npc;}
+  return {t,fa,ba,fb,bb,birA,birB,front,back,np,bir,base,sc,sub,all,mult,carry,cs,npc,ptsA};
 }
 function playerPts(i){const r=compute(i); if(!r) return null;
   const out=[0,0,0,0]; r.t.A.forEach(k=>out[k]=r.ptsA); r.t.B.forEach(k=>out[k]=-r.ptsA); return out;}
@@ -761,6 +764,11 @@ function vSetup(){
     ${s.mode==='fixed'?`<div class="label">${esc(N(0))}さんのパートナー</div><div class="chips" id="fixedP">${[1,2,3].map(k=>`<button class="chip" data-p="${k}" aria-pressed="${s.fixedPartner===k}">${esc(N(k))}</button>`).join('')}</div>`:''}
   </section>
   <section class="card">
+    <div class="label">倍率対象設定</div>
+    <div class="chips" id="multSel"><button class="chip" data-mm2="score" aria-pressed="${s.multMode!=='all'}">ホールの勝ポイントのみ</button><button class="chip" data-mm2="all" aria-pressed="${s.multMode==='all'}">すべて</button></div>
+    <div class="note">${s.multMode==='all'?'すべて：前・後の勝敗、ニアピン、バーディー賞、持ち越しを全部足してから、最後に倍率をかけます。<br>例：前・後で+2、ニアピン+1、持ち越し+1、倍率×2 → (2+1+1)×2＝+8':'ホールの勝ポイントのみ：前・後のスコアの勝敗だけに倍率をかけ、そのあとにニアピン・バーディー賞・持ち越しを足します。<br>例：前・後で+2、ニアピン+1、持ち越し+1、倍率×2 → 2×2+1+1＝+6'}</div>
+  </section>
+  <section class="card">
     <div class="label">ハンデ（スコアから引く打数）</div>
     <div class="chips" id="split"><button class="chip" data-s="0" aria-pressed="${!s.split}">18ホール同じ</button><button class="chip" data-s="1" aria-pressed="${!!s.split}">前半・後半で分ける</button></div>
     ${s.split?`<div class="half">前半（1〜9H）</div>`:''}
@@ -846,11 +854,12 @@ function vHole(){
     <div class="bd">
       <span class="k">前</span><span>${LA} ${r.fa}${sw(r.birB)} vs ${LB} ${r.fb}${sw(r.birA)}</span><span class="p">${sg(r.front)}</span>
       <span class="k">後</span><span>${LA} ${r.ba} vs ${LB} ${r.bb}　${r.front===0?(r.back>0?`前が同点・${LA}が後で勝ち`:r.back<0?`前が同点・${LB}が後で勝ち`:'加点なし'):r.back>0?`${LA}が前後とも勝ち`:r.back<0?`${LB}が前後とも勝ち`:'加点なし'}</span><span class="p">${sg(r.back)}</span>
+      ${r.mult!==1&&!r.all?`<span class="k">倍率</span><span>前・後 ${sg(r.sc)} × ${r.mult}</span><span class="p">${sg(r.sc*r.mult)}</span>`:''}
       <span class="k">ニアピン</span><span>${H.np==null?'なし':esc(N(H.np))}</span><span class="p">${sg(r.np)}</span>
       ${r.birA||r.birB?`<span class="k">バーディー賞</span><span>${[...r.t.A,...r.t.B].filter(k=>isBirdie(i,k)).map(N).map(esc).join('・')}</span><span class="p">${sg(r.bir)}</span>`:''}
-      ${r.mult!==1?`<span class="k">倍率</span><span>${sg(r.base)} × ${r.mult}</span><span class="p">${sg(r.base*r.mult)}</span>`:''}
       ${r.carry?`<span class="k">持ち越し</span><span>${r.cs===0?'同点のため移動なし':'勝ったチームへ'}</span><span class="p">${f*r.cs>0?'+'+r.carry:f*r.cs<0?'−'+r.carry:'0'}</span>`:''}
       ${r.npc?`<span class="k">ニアピン持ち越し</span><span>${esc(N(H.np))}のチームへ</span><span class="p">${f*r.np>0?'+'+r.npc:'−'+r.npc}</span>`:''}
+      ${r.mult!==1&&r.all?`<span class="k">倍率</span><span>合計 ${sg(r.sub)} × ${r.mult}</span><span class="p">${sg(r.sub*r.mult)}</span>`:''}
     </div><div class="note">${mine?`ポイントは自分（${esc(N(me))}）のチームから見た数字です。`:'ポイントはチームA側から見た数字です。'}</div>`;
   }
   return `<section class="card">
@@ -1367,7 +1376,7 @@ function vHelp(){
       <li><b>前</b>：前同士の差がそのまま点数</li>
       <li><b>後</b>：前で勝ったチームが後も勝てば+1。前が同点なら、後で勝ったチームに+1</li>
       <li><b>バーディー</b>：相手チームの前と後が入れ替わり、取った人のチームに+1</li>
-      <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに。<b>持ち越し</b>：前のホールが同点の時、勝ったチームに足す。<b>ニアピンの持ち越し</b>：ニアピンの人を選ぶと入れられる。前のパー3でニアピンが出なかった分を、ニアピンの人のチームに足す</li>
+      <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに（設定の「倍率対象設定」で、スコアの勝敗だけにかけるか、全部にかけるかを選ぶ）。<b>持ち越し</b>：前のホールが同点の時、勝ったチームに足す。<b>ニアピンの持ち越し</b>：ニアピンの人を選ぶと入れられる。前のパー3でニアピンが出なかった分を、ニアピンの人のチームに足す</li>
       <li>ハンデを引いてもパーより良くはならない</li>
     </ul>
     <p class="ex"><b>例</b>　Aチーム 4と5、Bチーム 5と6 → 前は4対5でA+1、後も5対6でA+1 → <b>Aが+2</b></p>
@@ -1441,6 +1450,7 @@ function bind(){
     $('rdate').onchange=e=>{const v=e.target.value||''; mutate(r=>r.setup.date=v,{setup:{date:v}});};
     $('course').onchange=e=>mutate(r=>r.setup.course=e.target.value,{setup:{course:e.target.value}});
     [0,1,2,3].forEach(k=>$('name'+k).onchange=e=>mutate(r=>r.setup.names[k]=e.target.value,{setup:{names:R.setup.names.map((n,j)=>j===k?e.target.value:n)}}));
+    if($('multSel')) $('multSel').onclick=e=>{const b=e.target.closest('[data-mm2]'); if(b) mutate(r=>r.setup.multMode=b.dataset.mm2,{setup:{multMode:b.dataset.mm2}});};
     document.querySelectorAll('input[name=mode]').forEach(x=>x.onchange=e=>mutate(r=>r.setup.mode=e.target.value,{setup:{mode:e.target.value}}));
     const fp=$('fixedP'); if(fp) fp.onclick=e=>{const b=e.target.closest('[data-p]'); if(b) mutate(r=>r.setup.fixedPartner=+b.dataset.p,{setup:{fixedPartner:+b.dataset.p}});};
     if($('split')) $('split').onclick=e=>{const b=e.target.closest('[data-s]'); if(!b) return; const on=b.dataset.s==='1';
