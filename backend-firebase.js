@@ -40,7 +40,7 @@
         try{
           const ok=await db.runTransaction(async t=>{const s=await t.get(ref); if(s.exists) return false;
             t.set(ref,{code,date:d.date,name:d.name,course:d.course,pars:d.pars.slice(),
-              players:d.players.map((nm,j)=>({id:'p'+(j+1),name:nm})),groups:{},owner,expireAt:exp,createdAt:FV.serverTimestamp()}); return true;});
+              players:d.players.map((nm,j)=>typeof nm==='string'?{id:'p'+(j+1),name:nm}:{id:'p'+(j+1),name:nm.name,...(nm.start==='in'?{start:'in'}:{})}),groups:{},owner,expireAt:exp,createdAt:FV.serverTimestamp()}); return true;});
           if(ok) return code;
         }catch(e){ if(isDenied(e)){ try{await ref.delete();}catch(e2){} continue; } throw e; } // 期限切れの古いIDなら消して別の番号へ
       }
@@ -73,10 +73,10 @@
     // 主催者による修正（発行した人だけ。ルールでも確かめる）
     editPars(code,pars){return evRef(code).update({pars:pars.slice()});},
     renamePlayer(code,pid,name){const ref=evRef(code);
-      return db.runTransaction(async t=>{const s=await t.get(ref); const ps=s.data().players.map(x=>x.id===pid?{id:x.id,name}:x); t.update(ref,{players:ps});});},
-    addPlayer(code,name){const ref=evRef(code);
+      return db.runTransaction(async t=>{const s=await t.get(ref); const ps=s.data().players.map(x=>x.id===pid?{...x,name}:x); t.update(ref,{players:ps});});},
+    addPlayer(code,name,start){const ref=evRef(code);
       return db.runTransaction(async t=>{const s=await t.get(ref); const ps=s.data().players; if(ps.length>=40) throw new Error('max');
-        const id='p'+(Math.max(0,...ps.map(x=>+x.id.slice(1)))+1); t.update(ref,{players:ps.concat([{id,name}])});});},
+        const id='p'+(Math.max(0,...ps.map(x=>+x.id.slice(1)))+1); t.update(ref,{players:ps.concat([{id,name,...(start==='in'?{start:'in'}:{})}])});});},
     async removePlayer(code,pid){const ref=evRef(code);
       await db.runTransaction(async t=>{const s=await t.get(ref); const d=s.data(), g=d.groups||{}, k=grp(g,pid);
         const up={players:d.players.filter(x=>x.id!==pid)};

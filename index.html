@@ -262,6 +262,10 @@ td .num{font-family:var(--font-num);font-size:21px;line-height:1.2}
 .pptab td{font-family:var(--font-num);font-size:17px}
 .pptab td:first-child{font-family:var(--font-body);font-size:15px}
 .pptab td.pos{color:var(--teamA);font-weight:700}.pptab td.neg{color:var(--teamB);font-weight:700}
+.sttag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;color:var(--card);background:var(--accent);border-radius:6px;padding:1px 6px;vertical-align:2px}
+.sttag.in{background:var(--teamB)}
+.stblock{display:grid;gap:6px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.sthead{display:flex;align-items:center;gap:8px}
 .tsrow{display:flex;align-items:center;gap:10px;margin-top:6px}
 .npc{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .extra{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -365,7 +369,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const clone=o=>JSON.parse(JSON.stringify(o));
 function blankHole(){return {par:4,s:[null,null,null,null],h:[0,0,0,0],partner:null,np:null,carry:0,npc:0,mult:1,putt:null};}
 function blankHoles(){return Array.from({length:HOLES},blankHole);}
-function defaultSetup(){return {me:null,date:'',course:'',names:['Aさん','Bさん','Cさん','Dさん'],order:[0,1,2,3],orderSet:false,lvSeen:false,mpSeen:false,lvOn:false,mpOn:false,puttOn:false,dispOrder:[0,1,2,3],multMode:'score',mode:'rotate',fixedPartner:1,
+function defaultSetup(){return {me:null,date:'',course:'',names:['Aさん','Bさん','Cさん','Dさん'],order:[0,1,2,3],orderSet:false,lvSeen:false,mpSeen:false,lvOn:false,mpOn:false,puttOn:false,startIn:false,dispOrder:[0,1,2,3],multMode:'score',mode:'rotate',fixedPartner:1,
   hcp:['none','none','none','none'],hcpPar:[0,1,2,3].map(()=>({3:0,4:1,5:2})),split:false,
   hcp2:['none','none','none','none'],hcpPar2:[0,1,2,3].map(()=>({3:0,4:1,5:2})),
   mp:defaultMp(),ppOn:false,ppSeen:false,pp:{opps:[],hc:{}}};}
@@ -398,11 +402,14 @@ let R=L.local;            // the round currently on screen
 function cur(){return shared&&shared.data?shared.data:L.local;}
 
 /* ---------- rules ---------- */
-// 1Hは設定で選んだオナー順。2H目からは前ホールの実スコア順
+// スタート：OUT＝1番から、IN＝10番から（10→18→1→9の順に回る）
+const SEQ=()=>R.setup.startIn?[9,10,11,12,13,14,15,16,17,0,1,2,3,4,5,6,7,8]:[...Array(HOLES).keys()];
+const POS=i=>SEQ().indexOf(i);
+// 1ホール目は設定で選んだオナー順。2ホール目からは前ホールの実スコア順
 function honorOrder(i){const so=R.setup.order; let o=(Array.isArray(so)&&so.length===4?so:[0,1,2,3]).slice();
   const act=R.setup.lvOn?[0,1,2,3]:[0,1,2,3].filter(slotOn); // ラスベガスをしない時は、使っている欄だけで決める
   o=o.filter(k=>act.includes(k)).concat(o.filter(k=>!act.includes(k)));
-  for(let j=0;j<i;j++){const s=R.holes[j].s; if(act.some(k=>s[k]==null)) continue;
+  for(const j of SEQ().slice(0,Math.max(0,POS(i)))){const s=R.holes[j].s; if(act.some(k=>s[k]==null)) continue;
     o=o.slice().sort((a,b)=>(act.includes(a)?0:1)-(act.includes(b)?0:1)||(act.includes(a)?s[a]-s[b]:0));}
   return o;}
 // 1番ホールのオナー順が必要なのは、ラスベガスのローテーションの時だけ
@@ -414,7 +421,7 @@ function isDefDisp(){return dispOrd().join()==='0,1,2,3';}
 function ordActive(){return R.setup.lvOn?[0,1,2,3]:[0,1,2,3].filter(slotOn);}
 function teams(i){
   const m=R.setup.mode;
-  if(m==='rotate'){const o=honorOrder(i); const A=[o[0],o[[1,2,3][i%3]]]; return {A,B:o.filter(x=>!A.includes(x)),order:o};}
+  if(m==='rotate'){const o=honorOrder(i); const A=[o[0],o[[1,2,3][POS(i)%3]]]; return {A,B:o.filter(x=>!A.includes(x)),order:o};}
   const p=m==='fixed'?R.setup.fixedPartner:R.holes[i].partner; if(p==null) return null;
   return {A:[0,p],B:[1,2,3].filter(x=>x!==p)};}
 function hcfg(i){const b=R.setup.split&&i>=9; return {type:b?R.setup.hcp2:R.setup.hcp, par:b?R.setup.hcpPar2:R.setup.hcpPar};}
@@ -507,15 +514,15 @@ function mpHc(i,k,m){const h=mhOf(m.b); if(!((h.who==='me'&&k===m.a)||(h.who==='
 function mpNet(i,k,m){const g=mpSc(i,k),par=R.holes[i].par,h=mpHc(i,k,m); if(g==null) return null;
   return g>par?Math.max(par,g-h):g;} // ハンデを引いてもパーより良くはしない
 // up>0 なら自分がリード。勝ちが決まっても18Hまで数える
-function mpRun(m,upto){upto=upto==null?HOLES-1:upto; let up=0,dec=null,last=-1,pot=0; const w=[0,0,0], cells=[], ts=mpTs(m.b);
-  for(let i=0;i<HOLES;i++){
-    if(i>upto){cells.push(null);continue;}
+function mpRun(m,upto){const seq=SEQ(), up2=upto==null?HOLES-1:POS(upto); let up=0,dec=null,last=-1,pot=0; const w=[0,0,0], cells=Array(HOLES).fill(null), ts=mpTs(m.b);
+  for(let q=0;q<HOLES;q++){const i=seq[q], push=c=>{cells[i]=c;};
+    if(q>up2){continue;}
     const na=mpNet(i,m.a,m), nb=mpNet(i,m.b,m);
-    if(na==null||nb==null){cells.push(null);continue;}
+    if(na==null||nb==null){continue;}
     const r=na<nb?1:nb<na?-1:0, after=!!dec; let gain=0;
     if(!after){ if(ts){ if(r===0) pot++; else {gain=1+pot; up+=r*gain; pot=0;} } else {gain=r?1:0; up+=r;}
-      last=i; w[r===1?0:r===-1?1:2]++;}
-    cells.push({r,up,after,gain,pot});
+      last=q; w[r===1?0:r===-1?1:2]++;}
+    push({r,up,after,gain,pot});
   } // 勝ちが決まっても最後（18H）まで数える
   return {cells,up,dec,last,w,ts,pot};}
 // 何ホール勝ち越し／負け越しかを、最後まで表示する
@@ -734,10 +741,12 @@ function vSetup(){
     <input type="date" id="rdate" value="${esc(s.date||today())}"${L.link?' readonly':''}>
     <div class="label">コース名 または コンペ名（履歴の見出しになります）</div>
     <input type="text" id="course" value="${esc(s.course)}" placeholder="例：○○カントリークラブ"${L.link?' readonly':''}>
+    <div class="label">スタート</div>
+    ${L.link?`<div class="note">${s.startIn?'INスタート（10番から）':'OUTスタート（1番から）'}（主催者が登録）</div>`:`<div class="chips" id="startSel"><button class="chip" data-st="out" aria-pressed="${!s.startIn}">OUT（1番から）</button><button class="chip" data-st="in" aria-pressed="${!!s.startIn}">IN（10番から）</button></div>`}
     <div class="label">プレーヤーの名前</div>
     <div class="names">${[0,1,2,3].map(k=>`<label>${k+1}人目<input type="text" id="name${k}" value="${esc(s.names[k])}"${L.link?' readonly':''}></label>`).join('')}</div>
-    ${(()=>{const act=ordActive(), cur=(ordPick?ordPick:s.order).filter(k=>act.includes(k)), need=ordNeed(); return `    <div class="label">1番ホールのオナー順</div>
-    ${!ordPick&&!s.orderSet?`<div class="note">${need?'ラスベガスのローテーションでは、1番ホールのオナー順を決めてください。':'決めなくても始められます。2番ホールからは、前のホールのスコア順に表示します。'}</div>`:`<div class="ordnow">${cur.map((k,j)=>`<span><b>${j+1}</b>${esc(N(k))}</span>`).join('')}${ordPick?[...Array(Math.max(0,act.length-cur.length))].map((_,j)=>`<span class="empty"><b>${cur.length+j+1}</b>？</span>`).join(''):''}</div>`}
+    ${(()=>{const act=ordActive(), cur=(ordPick?ordPick:s.order).filter(k=>act.includes(k)), need=ordNeed(); return `    <div class="label">${s.startIn?'10番':'1番'}ホール（最初のホール）のオナー順</div>
+    ${!ordPick&&!s.orderSet?`<div class="note">${need?'ラスベガスのローテーションでは、最初のホールのオナー順を決めてください。':'決めなくても始められます。2ホール目からは、前のホールのスコア順に表示します。'}</div>`:`<div class="ordnow">${cur.map((k,j)=>`<span><b>${j+1}</b>${esc(N(k))}</span>`).join('')}${ordPick?[...Array(Math.max(0,act.length-cur.length))].map((_,j)=>`<span class="empty"><b>${cur.length+j+1}</b>？</span>`).join(''):''}</div>`}
     ${ordPick?`<div class="chips" id="ordSel">${act.filter(k=>!ordPick.includes(k)).map(k=>`<button class="chip" data-ord="${k}">${esc(N(k))}</button>`).join('')}<button class="chip" id="ordCancel">やめる</button></div><div class="note">打つ順番に名前をタップしてください。</div>`
       :`<button class="btn ${s.orderSet||!need?'ghost':'ordbtn'}" id="ordStart">${s.orderSet?'オナー順を決め直す':'オナー順を決める'}</button>`}
 `;})()}
@@ -828,7 +837,7 @@ function vHole(){
   const i=L.cur, H=R.holes[i], t=teams(i), r=compute(i);
   const LV=!!R.setup.lvOn;
   const team=k=>!LV||!t?'none':t.A.includes(k)?'A':'B';
-  const pr=i>0?compute(i-1):null, prevTie=pr&&pr.ptsA===0;
+  const sq=SEQ(), ps=POS(i), pr=ps>0?compute(sq[ps-1]):null, prevTie=pr&&pr.ptsA===0, first=ps===0;
   const ordOf=LV&&R.setup.mode==='rotate'?(t&&t.order):honorOrder(i).filter(k=>LV||slotOn(k));
   const orderLine=ordOf&&ordOf.length?`<div class="pairline order"><span class="nw">打順：${esc(N(ordOf[0]))}</span>${ordOf.slice(1).map(k=>` <span class="nw">→ ${esc(N(k))}</span>`).join('')}</div>`:'';
   const pairText=t?`<b style="color:var(--teamA)">${t.A.map(k=>`<span class="nw">${esc(N(k))}</span>`).join('・')}</b> vs <b style="color:var(--teamB)">${t.B.map(k=>`<span class="nw">${esc(N(k))}</span>`).join('・')}</b>`:'ペア未決定';
@@ -863,12 +872,13 @@ function vHole(){
     </div><div class="note">${mine?`ポイントは自分（${esc(N(me))}）のチームから見た数字です。`:'ポイントはチームA側から見た数字です。'}</div>`;
   }
   return `<section class="card">
-    <div class="holenav"><button class="navbtn" id="prev" ${i===0?'disabled':''} aria-label="前のホール">◀</button>
+    <div class="holenav"><button class="navbtn" id="prev" ${first?'disabled':''} aria-label="前のホール">◀</button>
       <div class="num">${i+1}<small>H</small></div>
-      <button class="navbtn" id="next" ${i===HOLES-1?'disabled':''} aria-label="次のホール">▶</button></div>
+      <button class="navbtn" id="next" ${ps===HOLES-1?'disabled':''} aria-label="次のホール">▶</button></div>
+    ${R.setup.startIn?`<div class="note" style="text-align:center">INスタート（10番から）・${ps+1}ホール目</div>`:''}
     ${L.link?`<div class="row" style="justify-content:center"><span class="label">PAR</span><b class="parfix">${H.par}</b><span class="note">（主催者が登録）</span></div>`:`<div class="row" style="justify-content:center"><span class="label">PAR</span><div class="chips" id="par">${[3,4,5].map(p=>`<button class="chip" data-par="${p}" aria-pressed="${H.par===p}">${p}</button>`).join('')}</div></div>`}
-    ${i===0&&!R.setup.orderSet&&ordNeed()?`<button class="ordwarn" id="ordGo">設定からオナー順を登録してください<small>タップで設定を開きます</small></button>`
-      :`${i===0&&!R.setup.orderSet?'':orderLine}${LV?`<div class="pairline">${pairText}</div>`:''}`}
+    ${first&&!R.setup.orderSet&&ordNeed()?`<button class="ordwarn" id="ordGo">設定からオナー順を登録してください<small>タップで設定を開きます</small></button>`
+      :`${first&&!R.setup.orderSet?'':orderLine}${LV?`<div class="pairline">${pairText}</div>`:''}`}
   </section>
   <section class="card" id="players">${players}</section>
   ${kan}
@@ -957,7 +967,7 @@ function demoBackend(){
   return {name:'demo',
     watch(code,cb){(subs[code]||(subs[code]=[])).push(cb); setTimeout(()=>cb(read(code)),0); return ()=>{subs[code]=subs[code].filter(x=>x!==cb);};},
     async createEvent(d){const a=all(); let code; do{code=String(1000+Math.floor(Math.random()*9000));}while(a[code]);
-      a[code]={code,date:d.date,name:d.name,course:d.course,pars:d.pars.slice(),players:d.players.map((n,j)=>({id:'p'+(j+1),name:n})),groups:{},scores:{}}; save(a); return code;},
+      a[code]={code,date:d.date,name:d.name,course:d.course,pars:d.pars.slice(),players:d.players.map((n,j)=>typeof n==='string'?{id:'p'+(j+1),name:n}:{id:'p'+(j+1),name:n.name,...(n.start==='in'?{start:'in'}:{})}),groups:{},scores:{}}; save(a); return code;},
     async setScore(code,pid,i,v){const a=all(), ev=a[code]; if(!ev) return; (ev.scores[pid]||(ev.scores[pid]=Array(HOLES).fill(null)))[i]=v; save(a); notify(code);},
     async createGroup(code,me,picks){const a=all(), ev=a[code]; if(!ev) return {missing:true};
       if(grp(ev,me)) return {already:grp(ev,me)}; const taken=picks.filter(p=>grp(ev,p)); if(taken.length) return {taken};
@@ -973,8 +983,8 @@ function demoBackend(){
     // 主催者による修正（パー・参加者）
     async editPars(code,pars){const a=all(), ev=a[code]; if(!ev) return; ev.pars=pars.slice(); save(a); notify(code);},
     async renamePlayer(code,pid,name){const a=all(), ev=a[code]; if(!ev) return; const p=ev.players.find(x=>x.id===pid); if(p) p.name=name; save(a); notify(code);},
-    async addPlayer(code,name){const a=all(), ev=a[code]; if(!ev) return; if(ev.players.length>=MAXP) throw new Error('max');
-      const id='p'+(Math.max(0,...ev.players.map(x=>+x.id.slice(1)))+1); ev.players.push({id,name}); save(a); notify(code);},
+    async addPlayer(code,name,start){const a=all(), ev=a[code]; if(!ev) return; if(ev.players.length>=MAXP) throw new Error('max');
+      const id='p'+(Math.max(0,...ev.players.map(x=>+x.id.slice(1)))+1); ev.players.push({id,name,...(start==='in'?{start:'in'}:{})}); save(a); notify(code);},
     async removePlayer(code,pid){const a=all(), ev=a[code]; if(!ev) return; ev.players=ev.players.filter(x=>x.id!==pid);
       const k=grp(ev,pid); if(k){const G=ev.groups[k]; G.members=G.members.filter(x=>x!==pid); if(!G.members.length) delete ev.groups[k];}
       delete ev.scores[pid]; save(a); notify(code);},
@@ -1015,6 +1025,11 @@ function groupOf(ev,pid){for(const g in ev.groups) if(ev.groups[g].members.inclu
 const fmtD=d=>{const p=String(d||'').split('-'); return p.length===3?`${+p[1]}月${+p[2]}日`:'';};
 const shareUrl=code=>`https://hmsr16.github.io/golf/#${code}`;
 const APP_URL='https://hmsr16.github.io/golf/';
+// 組のスタート：組の人が全員INならIN、全員OUTならOUT、まざっていたら1人目に合わせる
+const pStart=(ev,id)=>{const p=ev.players.find(x=>x.id===id); return p&&p.start==='in'?'in':'out';};
+function grpStart(ev,g){const G=ev.groups&&ev.groups[g]; if(!G||!G.members.length) return 'out'; const ss=G.members.map(id=>pStart(ev,id));
+  return ss.every(x=>x==='in')?'in':ss.every(x=>x==='out')?'out':ss[0];}
+const stTag=st=>`<span class="sttag${st==='in'?' in':''}">${st==='in'?'IN':'OUT'}</span>`;
 const evTitle=ev=>ev.course||ev.name||'コンペ'; // 履歴の見出しはゴルフ場名
 
 let dispPick=null, lvOpen=false, mpOpen=false, ppOpen=false, orgPick=null, curEv=null, J={step:'code',code:'',msg:'',early:false,me:null,picks:[]}, galMsg='', galEarly=false, orgMsg='', grmAsk=null, ormAsk=null, evDelAsk=null, orgEdit=null, prmAsk=null, rankOpen=null, regMsg='', regDel=false, busy=false;
@@ -1043,10 +1058,10 @@ function syncLinked(){curEv=null; const lk=L.link; if(!lk) return;
   const mem=[lk.pid,...G.members.filter(x=>x!==lk.pid)]; lk.members=mem;
   for(let k=0;k<4;k++){const pid=mem[k]; R0.setup.names[k]=pid?pName(ev,pid):'（空き）';}
   R0.holes.forEach((H,i)=>{H.par=ev.pars[i]; for(let k=0;k<4;k++){const pid=mem[k]; H.s[k]=pid&&ev.scores[pid]?(ev.scores[pid][i]??null):null;}});
-  R0.setup.me=0; R0.setup.date=ev.date; R0.setup.course=evTitle(ev);
+  R0.setup.me=0; R0.setup.date=ev.date; R0.setup.course=evTitle(ev); R0.setup.startIn=grpStart(ev,lk.gid)==='in';
   saveL();
 }
-function linkTo(ev,gid,pid){L.local={setup:defaultSetup(),holes:blankHoles()}; L.link={code:ev.code,pid,gid,at:Date.now()}; L.cur=0; L.pmode='code';
+function linkTo(ev,gid,pid){L.local={setup:defaultSetup(),holes:blankHoles()}; L.link={code:ev.code,pid,gid,at:Date.now()}; L.cur=grpStart(ev,gid)==='in'?9:0; L.pmode='code';
   J={step:'code',code:'',msg:'',early:false,me:null,picks:[]}; saveL(); toast=`${gid}組で参加しました。スコアは同じ組の人と共有されます。`; render();}
 const localHasScores=()=>L.local.holes.some(H=>H.s.some(v=>v!=null));
 
@@ -1078,17 +1093,24 @@ const loadingCard=t=>`<section class="card"><div class="note">${t||'読み込み
 
 /* ---------- 主催者 ---------- */
 function orgDraft(){if(!L.org) L.org={date:'',name:'',course:'',pars:Array(HOLES).fill(4),names:''}; return L.org;}
-function orgNames(){return orgDraft().names.split('\n').map(s=>s.trim()).filter(Boolean);}
+function orgNames(){return orgPlayers().map(p=>p.name);}
+// OUTスタートとINスタートの人（INの人には start:'in' を付ける）
+function orgPlayers(){const o=orgDraft(), cl=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean);
+  return cl(o.names).map(name=>({name})).concat(cl(o.namesIn).map(name=>({name,start:'in'})));}
 // 入力欄の行（空の行も含む）。最初は4行
-function orgLines(){const a=orgDraft().names.split('\n'); while(a.length<4) a.push(''); return a;}
+const orgKey=k=>k==='in'?'namesIn':'names';
+function orgLines(k){k=k||'out'; const v=orgDraft()[orgKey(k)]; if(v==null) return k==='out'?['','','','']:[]; const a=String(v).split('\n'); if(k==='out') while(a.length<4) a.push(''); return a;}
+function orgSetLines(k,a){orgDraft()[orgKey(k)]=a.length?a.join('\n'):null; saveL();}
 let orgFocus=null;
 // 発行したイベント（このスマホで発行したもの）。期限が過ぎたものは一覧から外す
 function myEvents(){const now=Date.now(); return (L.myEvents||[]).map(e=>typeof e==='string'?{code:e}:e).filter(e=>!e.end||now<=e.end);}
 // 組の人を選ぶ（主催者）。ほかの組に入っている人も選べ、選ぶとこの組に移る
 function pickBox(ev,g){const sel=orgPick.sel;
   return `<div class="pickbox" data-anc="pick${ev.code}"><b>${g}組の人を選んでください（最大4人）</b>
-    <div class="plist">${ev.players.map(p=>{const og=groupOf(ev,p.id), on=sel.includes(p.id);
-      return `<button class="pbtn${on?' on':og&&og!==g?' taken':''}" data-gsel="${p.id}" aria-pressed="${on}">${esc(p.name)}${og&&og!==g?`<small>今は${og}組</small>`:''}</button>`;}).join('')}</div>
+    ${(()=>{const hasIn=ev.players.some(p=>p.start==='in'); const btn=p=>{const og=groupOf(ev,p.id), on=sel.includes(p.id);
+      return `<button class="pbtn${on?' on':og&&og!==g?' taken':''}" data-gsel="${p.id}" aria-pressed="${on}">${esc(p.name)}${og&&og!==g?`<small>今は${og}組</small>`:''}</button>`;};
+      return hasIn?[['out','OUTスタート'],['in','INスタート']].map(([k,l])=>{const ps=ev.players.filter(p=>(p.start==='in'?'in':'out')===k); return ps.length?`<div class="sthead">${stTag(k)}<b>${l}</b></div><div class="plist">${ps.map(btn).join('')}</div>`:'';}).join('')
+        :`<div class="plist">${ev.players.map(btn).join('')}</div>`;})()}
     <div class="note"><span class="swatch taken"></span>灰色＝ほかの組に入っている人（選ぶとこの組に移ります）　<span class="swatch"></span>白＝まだ組に入っていない人</div>
     <div class="gsel"><b class="gno">${g}組</b>${sel.length?`<div class="gmem">${sel.map(x=>`<span>${esc(pName(ev,x))}</span>`).join('')}</div>`:'<div class="note">まだ選んでいません</div>'}</div>
     <div class="row"><button class="btn" id="gSave">${g}組をこの人で決める</button><button class="btn ghost" id="gCancel">やめる</button></div></div>`;}
@@ -1100,7 +1122,7 @@ function evCard(ev){const inG=new Set(Object.values(ev.groups).flatMap(G=>G.memb
     <div class="note">IDは参加する時に入れる数字です。URLはアプリの入口です（初めての人はホーム画面に追加してから、IDで参加）。</div>
     <div class="note">共有できるのは ${fmtD(ev.date)} 0時から48時間です。参加者 ${ev.players.length}人。</div>
     <div class="label">組み合わせ</div>
-    ${gs.length?gs.map(g=>{const G=ev.groups[g]; return orgPick&&orgPick.code===ev.code&&orgPick.gid===g?pickBox(ev,g):`<div class="grow" data-anc="g${ev.code}-${g}"><div class="row" style="justify-content:space-between"><b class="gno">${g}組</b><button class="chip" data-gedit="${ev.code}|${g}">人を変える</button></div><div class="gmem">${G.members.map(x=>`<span>${esc(pName(ev,x))}</span>`).join('')}</div></div>`;}).join(''):'<div class="note">まだ組は決まっていません。</div>'}
+    ${gs.length?gs.map(g=>{const G=ev.groups[g]; return orgPick&&orgPick.code===ev.code&&orgPick.gid===g?pickBox(ev,g):`<div class="grow" data-anc="g${ev.code}-${g}"><div class="row" style="justify-content:space-between"><b class="gno">${g}組 ${stTag(grpStart(ev,g))}</b><button class="chip" data-gedit="${ev.code}|${g}">人を変える</button></div><div class="gmem">${G.members.map(x=>`<span>${esc(pName(ev,x))}</span>`).join('')}</div></div>`;}).join(''):'<div class="note">まだ組は決まっていません。</div>'}
     ${orgPick&&orgPick.code===ev.code&&!ev.groups[orgPick.gid]?pickBox(ev,orgPick.gid):`<button class="btn ${gs.length?'ghost':'ordbtn'}" data-gnew="${ev.code}">${gs.length?'次の組を決める':'1組目を決める'}</button>`}
     ${rest.length?`<div class="note">まだ組に入っていない人：${rest.map(p=>esc(p.name)).join('・')}</div>`:''}
     ${orgEdit===ev.code?evEdit(ev):`<button class="btn ghost" data-oedit="${ev.code}">内容を直す（Hole Par・参加者）</button>`}
@@ -1114,8 +1136,8 @@ function evEdit(ev){const hasSc=pid=>(ev.scores[pid]||[]).some(v=>v!=null);
     <div class="note">パーを変えると、入力済みのスコアの表示と順位も新しいパーで計算し直されます。</div>
     <div class="label">参加者（${ev.players.length}人・最大40人）</div>
     <div class="elist">${ev.players.map(p=>prmAsk===p.id?`<div class="confirm"><div><b>${esc(p.name)}</b>さんを参加者から削除しますか？${groupOf(ev,p.id)||hasSc(p.id)?' 組分けと入力済みのスコアも消えます。':''}元に戻せません。</div><div class="row"><button class="btn danger" id="prmYes">削除する</button><button class="btn ghost" id="prmNo">やめる</button></div></div>`
-      :`<div class="erow"><input type="text" data-ern="${p.id}" value="${esc(p.name)}" aria-label="参加者の名前"><button class="chip" data-erm="${p.id}">削除</button></div>`).join('')}</div>
-    ${ev.players.length<MAXP?`<div class="erow"><input type="text" id="eAdd" placeholder="追加する人の名前"><button class="chip" id="eAddBtn">追加</button></div>`:''}
+      :`<div class="erow"><div class="row" style="flex-wrap:nowrap;gap:6px">${stTag(p.start)}<input type="text" data-ern="${p.id}" value="${esc(p.name)}" aria-label="参加者の名前"></div><button class="chip" data-erm="${p.id}">削除</button></div>`).join('')}</div>
+    ${ev.players.length<MAXP?`<div class="erow"><input type="text" id="eAdd" placeholder="追加する人の名前"><span></span></div><div class="row"><button class="chip" data-eadd="out">OUTに追加</button><button class="chip" data-eadd="in">INに追加</button></div>`:''}
     <div class="note">名前は直したあと、ほかの所を押すと保存されます。</div>
     <button class="btn" id="eDone">直し終わった</button></div>`;}
 function vOrg(){const o=orgDraft(), names=orgNames(), mine=myEvents().map(e=>Shared.get(e.code)).filter(Boolean);
@@ -1129,9 +1151,11 @@ function vOrg(){const o=orgDraft(), names=orgNames(), mine=myEvents().map(e=>Sha
     <div class="label">Hole Par（タップで 4→5→3 と変わります）</div>
     ${[0,9].map(a=>`<div class="pgrid">${[...Array(9)].map((_,j)=>`<button class="pc" data-op="${a+j}">${a+j+1}<b>${o.pars[a+j]}</b></button>`).join('')}<div class="pc tot">${a?'IN':'OUT'}<b>${o.pars.slice(a,a+9).reduce((x,y)=>x+y,0)}</b></div></div>`).join('')}
     <div class="label">参加者の名前（最大40人）</div>
-    <div class="elist">${orgLines().map((n,i)=>`<div class="erow nrow"><span class="nno">${i+1}</span><input type="text" data-oi="${i}" value="${esc(n)}" placeholder="名前" aria-label="${i+1}人目の名前" enterkeyhint="next"><button class="chip" data-orm="${i}" aria-label="${i+1}行目を消す">✕</button></div>`).join('')}</div>
-    ${orgLines().length<MAXP?'<button class="btn addrow" id="oAddRow">＋ 行を追加</button>':''}
-    <div id="oCount" class="note${names.length>MAXP?' warnTxt':''}">${names.length}人${names.length>MAXP?'（40人までです）':''}</div>
+    ${[['out','OUTスタート（1番から）'],['in','INスタート（10番から）']].map(([k,l])=>`<div class="stblock"><div class="sthead">${stTag(k)}<b>${l}</b><span class="note" data-stc="${k}">${orgLines(k).filter(x=>x.trim()).length}人</span></div>
+    <div class="elist">${orgLines(k).map((n,i)=>`<div class="erow nrow"><span class="nno">${i+1}</span><input type="text" data-oi="${k}:${i}" value="${esc(n)}" placeholder="名前" aria-label="${l}の${i+1}人目の名前" enterkeyhint="next"><button class="chip" data-orm="${k}:${i}" aria-label="${i+1}行目を消す">✕</button></div>`).join('')}</div>
+    ${names.length<MAXP?`<button class="btn addrow" data-oadd="${k}">＋ ${k==='in'?'INスタートの人を追加':'行を追加'}</button>`:''}</div>`).join('')}
+    <div class="note">全員1番からの時は、INスタートは空のままで大丈夫です。</div>
+    <div id="oCount" class="note${names.length>MAXP?' warnTxt':''}">合計 ${names.length}人（OUT ${orgPlayers().filter(p=>p.start!=='in').length}人・IN ${orgPlayers().filter(p=>p.start==='in').length}人）${names.length>MAXP?'（40人までです）':''}</div>
     ${orgMsg?`<div class="toast warn">${esc(orgMsg)}</div>`:''}
     <button class="btn" id="oIssue"${busy?' disabled':''}>${busy?'発行しています…':'IDを発行する'}</button>
     <div class="note">共有データは開催日の0時から48時間で自動的に消えます。プレーヤーとギャラリーは開催日から参加できます。</div>
@@ -1154,7 +1178,7 @@ function vJoin(){
   if(!g) return `<section class="card">${evHead(ev)}<div class="ask"><b>${esc(pName(ev,J.me))}</b>さんの組は、まだ決まっていません。</div>
     <div class="note">主催者に組を決めてもらってから、もう一度お試しください。</div><button class="btn ghost" id="joinBack">戻る</button></section>`;
   const G=ev.groups[g];
-  return `<section class="card">${evHead(ev)}<div class="ask"><b>${esc(pName(ev,J.me))}</b>さんは<b>${g}組</b>です。この組で参加しますか？</div>
+  return `<section class="card">${evHead(ev)}<div class="ask"><b>${esc(pName(ev,J.me))}</b>さんは<b>${g}組</b>（${grpStart(ev,g)==='in'?'INスタート・10番から':'OUTスタート・1番から'}）です。この組で参加しますか？</div>
     <div class="note">${g}組：${G.members.map(x=>esc(pName(ev,x))).join('・')}</div>
     ${J.ask?`<div class="confirm joinask"><div><b>入力中のスコアがあります。</b></div>
       ${REG?'':'<div class="note">保存するにはメールアドレスの登録が必要です。「登録して保存」を押すと登録画面に移ります（入力中のスコアはそのまま残ります）。</div>'}
@@ -1165,7 +1189,7 @@ function vJoin(){
     <button class="btn ghost" id="joinBack">戻る</button></section>`;}
 function vLinkedCard(){const ev=curEv, lk=L.link, G=ev.groups[lk.gid];
   return `<section class="card linked">${evHead(ev)}
-    <div><b>${lk.gid}組</b>：${G.members.map(x=>esc(pName(ev,x))).join('・')}</div>
+    <div><b>${lk.gid}組</b> ${stTag(grpStart(ev,lk.gid))}：${G.members.map(x=>esc(pName(ev,x))).join('・')}</div>
     <div class="note">組の変更は主催者が行います。</div>
   </section>`;}
 // 「このスマホでの共有をやめる」は設定画面の一番下に出す
@@ -1208,14 +1232,16 @@ function bindShared(){const $=id=>document.getElementById(id);
   const o=L.org;
   if($('oDate')){$('oDate').onchange=e=>{o.date=e.target.value;saveL();};
     $('oName').oninput=e=>{o.name=e.target.value;saveL();}; $('oCourse').oninput=e=>{o.course=e.target.value;saveL();};
-    const cnt=()=>{const n=orgNames().length, c=$('oCount'); if(c){c.textContent=n+'人'+(n>MAXP?'（40人までです）':''); c.className='note'+(n>MAXP?' warnTxt':'');}};
-    document.querySelectorAll('[data-oi]').forEach(x=>{
-      x.oninput=e=>{const a=orgLines(); a[+x.dataset.oi]=e.target.value.replace(/\n/g,''); o.names=a.join('\n'); saveL(); cnt();};
-      x.onkeydown=e=>{if(e.key!=='Enter'||e.isComposing) return; e.preventDefault(); const i=+x.dataset.oi, a=orgLines();
-        if(i+1<a.length){const nx=document.querySelector(`[data-oi="${i+1}"]`); if(nx) nx.focus(); return;}
-        if(a.length<MAXP){a.push(''); o.names=a.join('\n'); saveL(); orgFocus=a.length-1; render();}};});
-    document.querySelectorAll('[data-orm]').forEach(b=>b.onclick=()=>{const a=orgLines(); a.splice(+b.dataset.orm,1); o.names=a.join('\n'); saveL(); render();});
-    if($('oAddRow')) $('oAddRow').onclick=()=>{const a=orgLines(); if(a.length>=MAXP) return; a.push(''); o.names=a.join('\n'); saveL(); orgFocus=a.length-1; render();};
+    const cnt=()=>{const ps=orgPlayers(), n=ps.length, ni=ps.filter(p=>p.start==='in').length, c=$('oCount'); if(c){c.textContent=`合計 ${n}人（OUT ${n-ni}人・IN ${ni}人）`+(n>MAXP?'（40人までです）':''); c.className='note'+(n>MAXP?' warnTxt':'');}
+      document.querySelectorAll('[data-stc]').forEach(e=>{e.textContent=orgLines(e.dataset.stc).filter(x=>x.trim()).length+'人';});};
+    const sp=v=>{const [k,i]=v.split(':'); return [k,+i];};
+    document.querySelectorAll('[data-oi]').forEach(x=>{const [k,i]=sp(x.dataset.oi);
+      x.oninput=e=>{const a=orgLines(k); a[i]=e.target.value.replace(/\n/g,''); orgSetLines(k,a); cnt();};
+      x.onkeydown=e=>{if(e.key!=='Enter'||e.isComposing) return; e.preventDefault(); const a=orgLines(k);
+        if(i+1<a.length){const nx=document.querySelector(`[data-oi="${k}:${i+1}"]`); if(nx) nx.focus(); return;}
+        if(orgPlayers().length<MAXP){a.push(''); orgSetLines(k,a); orgFocus=`${k}:${a.length-1}`; render();}};});
+    document.querySelectorAll('[data-orm]').forEach(b=>b.onclick=()=>{const [k,i]=sp(b.dataset.orm), a=orgLines(k); a.splice(i,1); orgSetLines(k,a); render();});
+    document.querySelectorAll('[data-oadd]').forEach(b=>b.onclick=()=>{const k=b.dataset.oadd, a=orgLines(k); if(orgPlayers().length>=MAXP) return; a.push(''); orgSetLines(k,a); orgFocus=`${k}:${a.length-1}`; render();});
     if(orgFocus!=null){const f=document.querySelector(`[data-oi="${orgFocus}"]`); orgFocus=null; if(f){f.focus(); f.scrollIntoView({block:'center'});}}
     document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{const i=+b.dataset.op; o.pars[i]=o.pars[i]===4?5:o.pars[i]===5?3:4; saveL(); render();});
     $('oIssue').onclick=async()=>{if(busy) return; const names=orgNames(); orgMsg='';
@@ -1225,7 +1251,7 @@ function bindShared(){const $=id=>document.getElementById(id);
       else if(evEnd({date:o.date})<Date.now()) orgMsg='開催日が過ぎています。日付を確かめてください。';
       if(orgMsg){render();return;}
       busy=true; render();
-      try{const code=await B.createEvent({date:o.date,name:o.name.trim(),course:o.course.trim(),pars:o.pars,players:names});
+      try{const code=await B.createEvent({date:o.date,name:o.name.trim(),course:o.course.trim(),pars:o.pars,players:orgPlayers()});
         L.myEvents=myEvents().concat([{code,end:evEnd({date:o.date}),n:names.length}]); L.org=null; saveL(); toast=`ID「${code}」を発行しました。`; window.scrollTo(0,0);}
       catch(e){orgMsg='発行できませんでした。電波の良い所でもう一度お試しください。';}
       busy=false; render();};}
@@ -1263,9 +1289,9 @@ function bindShared(){const $=id=>document.getElementById(id);
     document.querySelectorAll('[data-erm]').forEach(b=>b.onclick=()=>{prmAsk=b.dataset.erm; render();});
     if($('prmNo')) $('prmNo').onclick=()=>{prmAsk=null; render();};
     if($('prmYes')) $('prmYes').onclick=()=>{const pid=prmAsk; prmAsk=null; B.removePlayer(eev.code,pid).then(()=>{toast='削除しました。';render();}).catch(edErr); render();};
-    if($('eAddBtn')) $('eAddBtn').onclick=()=>{const n=($('eAdd').value||'').trim(); if(!n) return;
+    document.querySelectorAll('[data-eadd]').forEach(b=>b.onclick=()=>{const n=($('eAdd').value||'').trim(), st=b.dataset.eadd; if(!n) return;
       if(eev.players.some(x=>x.name===n)){toast='同じ名前の人がいます。区別できるように名前を変えてください。'; render(); return;}
-      B.addPlayer(eev.code,n).then(()=>{toast=`${n}さんを追加しました。`; render();}).catch(edErr);};
+      B.addPlayer(eev.code,n,st).then(()=>{toast=`${n}さんを${st==='in'?'IN':'OUT'}スタートに追加しました。`; render();}).catch(edErr);});
   }
   if($('ormYes')) $('ormYes').onclick=()=>{const [code,pid]=ormAsk.split('|'); ormAsk=null; B.removeFromGroup(code,pid).catch(netErr); render();};
   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const t=b.dataset.copy, w=b.dataset.what||'URL';
@@ -1398,6 +1424,7 @@ function vHelp(){
       <dt>組が違う</dt><dd>組の変更は主催者が行う。主催者に伝える。</dd>
       <dt>2人・3人の組</dt><dd>ラスベガスは「しない」にする。IDなしで使う時は、使わない欄の名前を消す。</dd>
       <dt>共有データはいつ消える？</dt><dd>開催日の0時から48時間。残したい人は、その前に「保存して終了」。</dd>
+      <dt>10番からスタートする時は？</dt><dd>コンペは、主催者が参加者を「INスタート」に入れると、その組は10番から始まります（10→18→1→9）。IDなしの時は、設定の「スタート」でINを選びます。</dd>
       <dt>同じ組で2人が入力したら？</dt><dd>後から入れた数字が使われる。</dd>
     </dl>`)}
   </section>`;}
@@ -1473,6 +1500,8 @@ function bind(){
       if(ordPick.length===act.length-1) ordPick.push(act.find(k=>!ordPick.includes(k)));
       if(ordPick.length>=act.length){ordPick=ordPick.concat([0,1,2,3].filter(k=>!ordPick.includes(k)));}
       if(ordPick.length===4){const o=ordPick.slice(); ordPick=null; mutate(r=>{r.setup.order=o.slice();r.setup.orderSet=true;},{setup:{order:o,orderSet:true}});} else render();});
+    if($('startSel')) $('startSel').onclick=e=>{const b=e.target.closest('[data-st]'); if(!b) return; const v=b.dataset.st==='in';
+      mutate(r=>{r.setup.startIn=v; if(!r.holes.some(H=>H.s.some(x=>x!=null))) L.cur=v?9:0;},{setup:{startIn:v}});};
     $('meSel').onclick=e=>{const b=e.target.closest('[data-me]'); if(!b) return; const v=b.dataset.me===''?null:+b.dataset.me; mutate(r=>r.setup.me=v,{setup:{me:v}});};
     if($('puttSel')) $('puttSel').onclick=e=>{const b=e.target.closest('[data-pt]'); if(!b) return; const v=b.dataset.pt==='1'; mutate(r=>r.setup.puttOn=v,{setup:{puttOn:v}});};
     // ラスベガス・マッチプレーの設定を開く／閉じる（一度開くと、ボタンは普通の色に戻る）
@@ -1487,8 +1516,8 @@ function bind(){
     if(!$('prev')) return;
     const i=L.cur, H=R.holes[i];
     if($('ordGo')) $('ordGo').onclick=()=>{setTab('setup'); window.scrollTo(0,0);};
-    $('prev').onclick=()=>{L.cur--;saveL();render();};
-    $('next').onclick=()=>{L.cur++;saveL();render();};
+    $('prev').onclick=()=>{const q=POS(L.cur); if(q>0){L.cur=SEQ()[q-1];saveL();render();}};
+    $('next').onclick=()=>{const q=POS(L.cur); if(q<HOLES-1){L.cur=SEQ()[q+1];saveL();render();}};
     if($('par')) $('par').onclick=e=>{const b=e.target.closest('[data-par]'); if(b) mutate(r=>r.holes[i].par=+b.dataset.par,holePatch(i,{par:+b.dataset.par}));};
     $('players').onclick=e=>{const h=e.target.closest('[data-hk]');
       if(h){const k=+h.dataset.hk, v=Math.max(0,(Number(H.h[k])||0)+(+h.dataset.d)); mutate(r=>r.holes[i].h[k]=v,holePatch(i,{h:{[k]:v}}));return;}
