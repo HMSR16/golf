@@ -641,7 +641,7 @@ async function saveHistory(){
   const rec={id:'h'+Date.now().toString(36),date:r.setup.date||(shared&&shared.meta&&shared.meta.date)||today(),savedAt:Date.now(),
     setup:clone(r.setup),holes:clone(r.holes),tot:t.tot,gro:t.gro};
   // IDで参加していたら、その時点の順位表と場外マッチのスコアも一緒に残す
-  if(L.link&&curEv){rec.rank=rankRows(curEv); rec.pars=curEv.pars.slice(); rec.pid=L.link.pid; rec.evName=evTitle(curEv);
+  if(L.link&&curEv){rec.rank=rankRows(curEv); rec.pars=curEv.pars.slice(); rec.pid=L.link.pid; rec.evName=curEv.name||curEv.course||'';
     const lk=rec.setup.mp.lk||{}; for(const id in lk){rec.setup.mp.xs[id]=(curEv.scores[lk[id]]||Array(HOLES).fill(null)).slice();} rec.setup.mp.lk={};}
   if(!REG) return false;
   try{await B.history.save(REG.uid,JSON.parse(JSON.stringify(rec))); return true;}catch(e){toast='履歴に保存できませんでした。電波の良い所でもう一度お試しください。'; return false;}
@@ -1015,7 +1015,7 @@ function groupOf(ev,pid){for(const g in ev.groups) if(ev.groups[g].members.inclu
 const fmtD=d=>{const p=String(d||'').split('-'); return p.length===3?`${+p[1]}月${+p[2]}日`:'';};
 const shareUrl=code=>`https://hmsr16.github.io/golf/#${code}`;
 const APP_URL='https://hmsr16.github.io/golf/';
-const evTitle=ev=>ev.name||ev.course||'コンペ';
+const evTitle=ev=>ev.course||ev.name||'コンペ'; // 履歴の見出しはゴルフ場名
 
 let dispPick=null, lvOpen=false, mpOpen=false, ppOpen=false, orgPick=null, curEv=null, J={step:'code',code:'',msg:'',early:false,me:null,picks:[]}, galMsg='', galEarly=false, orgMsg='', grmAsk=null, ormAsk=null, evDelAsk=null, orgEdit=null, prmAsk=null, rankOpen=null, regMsg='', regDel=false, busy=false;
 let REG=null, HIST=[], unsubH=null, regStep=null, regMail='', regLink='';
@@ -1073,11 +1073,11 @@ function rankHtml(rows,pars,meId){if(!rows.length) return '<div class="note">ま
 /* ---------- 役割の切り替え ---------- */
 function roleCard(){return `<section class="card"><div class="roles">${[['organizer','主催者'],['player','プレーヤー'],['gallery','ギャラリー']].map(([v,l])=>`<button class="rolebtn" data-role="${v}" aria-pressed="${L.role===v}">${l}</button>`).join('')}</div>
   ${IS_DEMO?'<div class="note demo">試し用：IDでの共有は、今はこのスマホの中だけで動きます（引っ越し後に本物の共有になります）。</div>':''}</section>`;}
-function evHead(ev){return `<div class="evhead"><b>${esc(evTitle(ev))}</b><span class="note">${fmtD(ev.date)}　${esc(ev.course||'')}　ID ${ev.code}</span></div>`;}
+function evHead(ev){return `<div class="evhead"><b>${esc(evTitle(ev))}</b><span class="note">${fmtD(ev.date)}　${esc(ev.course&&ev.name?ev.name:'')}　ID ${ev.code}</span></div>`;}
 const loadingCard=t=>`<section class="card"><div class="note">${t||'読み込み中…'}</div></section>`;
 
 /* ---------- 主催者 ---------- */
-function orgDraft(){if(!L.org) L.org={date:today(),name:'',course:'',pars:Array(HOLES).fill(4),names:''}; return L.org;}
+function orgDraft(){if(!L.org) L.org={date:'',name:'',course:'',pars:Array(HOLES).fill(4),names:''}; return L.org;}
 function orgNames(){return orgDraft().names.split('\n').map(s=>s.trim()).filter(Boolean);}
 // 入力欄の行（空の行も含む）。最初は4行
 function orgLines(){const a=orgDraft().names.split('\n'); while(a.length<4) a.push(''); return a;}
@@ -1124,8 +1124,8 @@ function vOrg(){const o=orgDraft(), names=orgNames(), mine=myEvents().map(e=>Sha
   return `${mine.map(evCard).join('')}
   <section class="card"><div class="label">新しいコンペを登録</div>
     <div class="label">開催日</div><input type="date" id="oDate" value="${esc(o.date)}">
-    <div class="label">コンペ名称（履歴の見出しになります）</div><input type="text" id="oName" value="${esc(o.name)}" placeholder="例：○○杯">
-    <div class="label">ゴルフ場名</div><input type="text" id="oCourse" value="${esc(o.course)}" placeholder="例：○○カントリークラブ">
+    <div class="label">ゴルフ場名（履歴の見出しになります）</div><input type="text" id="oCourse" value="${esc(o.course)}" placeholder="例：○○カントリークラブ">
+    <div class="label">コンペ名称（任意）</div><input type="text" id="oName" value="${esc(o.name)}" placeholder="例：○○杯">
     <div class="label">Hole Par（タップで 4→5→3 と変わります）</div>
     ${[0,9].map(a=>`<div class="pgrid">${[...Array(9)].map((_,j)=>`<button class="pc" data-op="${a+j}">${a+j+1}<b>${o.pars[a+j]}</b></button>`).join('')}<div class="pc tot">${a?'IN':'OUT'}<b>${o.pars.slice(a,a+9).reduce((x,y)=>x+y,0)}</b></div></div>`).join('')}
     <div class="label">参加者の名前（最大40人）</div>
