@@ -514,7 +514,12 @@ function mpHc(i,k,m){const h=mhOf(m.b); if(!((h.who==='me'&&k===m.a)||(h.who==='
 function mpNet(i,k,m){const g=mpSc(i,k),par=R.holes[i].par,h=mpHc(i,k,m); if(g==null) return null;
   return g>par?Math.max(par,g-h):g;} // ハンデを引いてもパーより良くはしない
 // up>0 なら自分がリード。勝ちが決まっても18Hまで数える
-function mpRun(m,upto){const seq=SEQ(), up2=upto==null?HOLES-1:POS(upto); let up=0,dec=null,last=-1,pot=0; const w=[0,0,0], cells=Array(HOLES).fill(null), ts=mpTs(m.b);
+// 相手のスタート（同じイベントの別の組の人なら、その人の組のスタート）。分からない時は自分と同じ
+function oppStartIn(o){if(!isExt(o)) return !!R.setup.startIn; const pid=R.setup.mp.lk&&R.setup.mp.lk[o];
+  if(pid&&curEv){const g=groupOf(curEv,pid); return (g?grpStart(curEv,g):pStart(curEv,pid))==='in';} return !!R.setup.startIn;}
+// つみありで相手とスタートが違う時は、2人の結果がそろうようにホール番号の順（1→18）で数える
+function mpSeq(m){return mpTs(m.b)&&oppStartIn(m.b)!==!!R.setup.startIn?[...Array(HOLES).keys()]:SEQ();}
+function mpRun(m,upto){const seq=mpSeq(m), up2=upto==null?HOLES-1:seq.indexOf(upto); let up=0,dec=null,last=-1,pot=0; const w=[0,0,0], cells=Array(HOLES).fill(null), ts=mpTs(m.b);
   for(let q=0;q<HOLES;q++){const i=seq[q], push=c=>{cells[i]=c;};
     if(q>up2){continue;}
     const na=mpNet(i,m.a,m), nb=mpNet(i,m.b,m);
@@ -524,11 +529,12 @@ function mpRun(m,upto){const seq=SEQ(), up2=upto==null?HOLES-1:POS(upto); let up
       last=q; w[r===1?0:r===-1?1:2]++;}
     push({r,up,after,gain,pot});
   } // 勝ちが決まっても最後（18H）まで数える
-  return {cells,up,dec,last,w,ts,pot};}
+  // 残りホール：2人ともまだスコアが入っていないホールの数
+  return {cells,up,dec,last,w,ts,pot,left:upto==null?cells.filter(c=>!c).length:Math.max(0,HOLES-1-up2)};}
 // 何ホール勝ち越し／負け越しかを、最後まで表示する
 function mpStatus(x){const n=Math.abs(x.up), W=x.up>0;
   if(x.last<0) return 'まだスコアがありません';
-  const rem=HOLES-1-x.last, tail=rem>0?`（残り${rem}H）`:'';
+  const rem=x.left!=null?x.left:HOLES-1-x.last, tail=rem>0?`（残り${rem}H）`:'';
   if(x.up===0) return (rem===0?'引き分け':'同点')+tail;
   return `${n}${x.ts?'ポイント':'ホール'}${W?'勝ち越し':'負け越し'}${tail}`;}
 const mpCol=x=>x.up>0?'var(--teamA)':x.up<0?'var(--teamB)':'var(--fg)';
@@ -823,7 +829,7 @@ function mpSetupCard(s){const mp=s.mp;
     ${ms.length?`<div class="label">ハンデ（対戦ごと・パー3・4・5ごとに引く打数）</div><div class="mlist">${hc}</div>
       ${ms.some(m=>mhOf(m.b).who!=='none')?`      <div class="note">例：「自分がもらう」でパー4に1打、自分のスコア5 → ネット4で相手と比べます。ほかの対戦には影響しません。ハンデを引いてもパーより良くはなりません。</div>`:''}
       <div class="note">勝ちが決まっても18Hまで数えて、最後に何ホール勝ち越し／負け越しかを表示します。</div>
-      <div class="note">つみ「あり」：引き分けのホールを次に持ち越し、次に勝った人に足します。例：1H・2Hが引き分けで3Hに勝つと3ポイント。表示は「ポイント」になります。</div>`:''}
+      <div class="note">つみ「あり」：引き分けのホールを次に持ち越し、次に勝った人に足します。例：1H・2Hが引き分けで3Hに勝つと3ポイント。表示は「ポイント」になります。OUT・INでスタートが違う相手とは、2人の結果がそろうようにホール番号の順（1→18）で数えます。</div>`:''}
   </section>`;}
 function mpHoleCard(i){const ms=mpMatches().filter(m=>!isExt(m.b)); if(!ms.length) return '';
   let anyH=false;
