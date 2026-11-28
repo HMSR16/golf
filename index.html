@@ -459,8 +459,10 @@ function compute(i){
   const npc=H.np!=null?(Number(H.npc)||0):0;
   // 倍率の対象：score＝前・後の勝敗だけに倍率をかけ、ニアピン・バーディー賞・持ち越しはあとで足す／all＝全部足してから倍率をかける
   let cs, sub, ptsA;
-  if(all){cs=Math.sign(base); sub=base+cs*carry+np*npc; ptsA=sub*mult;}
-  else{cs=Math.sign(sc*mult+np+bir); sub=sc; ptsA=sc*mult+np+bir+cs*carry+np*npc;}
+  // 持ち越しは、前・後の勝敗だけで勝ったチームへ（ニアピン・バーディー賞は含まない）
+  cs=Math.sign(sc);
+  if(all){sub=base+cs*carry+np*npc; ptsA=sub*mult;}
+  else{sub=sc; ptsA=sc*mult+np+bir+cs*carry+np*npc;}
   return {t,fa,ba,fb,bb,birA,birB,front,back,np,bir,base,sc,sub,all,mult,carry,cs,npc,ptsA};
 }
 function playerPts(i){const r=compute(i); if(!r) return null;
@@ -870,7 +872,7 @@ function vHole(){
       <span class="k">前</span><span>${LA} ${r.fa}${sw(r.birB)} vs ${LB} ${r.fb}${sw(r.birA)}</span><span class="p">${sg(r.front)}</span>
       <span class="k">後</span><span>${LA} ${r.ba} vs ${LB} ${r.bb}　${r.front===0?(r.back>0?`前が同点・${LA}が後で勝ち`:r.back<0?`前が同点・${LB}が後で勝ち`:'加点なし'):r.back>0?`${LA}が前後とも勝ち`:r.back<0?`${LB}が前後とも勝ち`:'加点なし'}</span><span class="p">${sg(r.back)}</span>
       ${r.mult!==1&&!r.all?`<span class="k">倍率</span><span>前・後 ${sg(r.sc)} × ${r.mult}</span><span class="p">${sg(r.sc*r.mult)}</span>`:''}
-      ${r.carry?`<span class="k">持ち越し</span><span>${r.cs===0?'同点のため移動なし':'勝ったチームへ'}</span><span class="p">${f*r.cs>0?'+'+r.carry:f*r.cs<0?'−'+r.carry:'0'}</span>`:''}
+      ${r.carry?`<span class="k">持ち越し</span><span>${r.cs===0?'前・後が同点のため移動なし':'前・後で勝ったチームへ'}</span><span class="p">${f*r.cs>0?'+'+r.carry:f*r.cs<0?'−'+r.carry:'0'}</span>`:''}
       ${r.birA||r.birB?`<span class="k">バーディー賞</span><span>${[...r.t.A,...r.t.B].filter(k=>isBirdie(i,k)).map(N).map(esc).join('・')}</span><span class="p">${sg(r.bir)}</span>`:''}
       <span class="k">ニアピン</span><span>${H.np==null?'なし':esc(N(H.np))}</span><span class="p">${sg(r.np)}</span>
       ${r.npc?`<span class="k">ニアピン持ち越し</span><span>${esc(N(H.np))}のチームへ</span><span class="p">${f*r.np>0?'+'+r.npc:'−'+r.npc}</span>`:''}
@@ -1408,7 +1410,7 @@ function vHelp(){
       <li><b>前</b>：前同士の差がそのまま点数</li>
       <li><b>後</b>：前で勝ったチームが後も勝てば+1。前が同点なら、後で勝ったチームに+1</li>
       <li><b>バーディー</b>：相手チームの前と後が入れ替わり、取った人のチームに+1</li>
-      <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに（設定の「倍率対象設定」で、スコアの勝敗だけにかけるか、全部にかけるかを選ぶ）。<b>持ち越し</b>：前のホールが同点の時、勝ったチームに足す。<b>ニアピンの持ち越し</b>：ニアピンの人を選ぶと入れられる。前のパー3でニアピンが出なかった分を、ニアピンの人のチームに足す</li>
+      <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに（設定の「倍率対象設定」で、スコアの勝敗だけにかけるか、全部にかけるかを選ぶ）。<b>持ち越し</b>：前のホールが同点の時、そのホールの前・後の勝敗で勝ったチームに足す（ニアピン・バーディー賞は含まない）。<b>ニアピンの持ち越し</b>：ニアピンの人を選ぶと入れられる。前のパー3でニアピンが出なかった分を、ニアピンの人のチームに足す</li>
       <li>ハンデを引いてもパーより良くはならない</li>
     </ul>
     <p class="ex"><b>例</b>　Aチーム 4と5、Bチーム 5と6 → 前は4対5でA+1、後も5対6でA+1 → <b>Aが+2</b></p>
