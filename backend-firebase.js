@@ -20,17 +20,23 @@
 
   window.VEGAS_BACKEND={name:'firebase',
     // イベント（ID）の内容とスコアを見張って、変わるたびに cb を呼ぶ
-    watch(code,cb){let ev=null; const sc={};
+    watch(code,cb){let ev=null; const sc={}, gs={};
       const u1=evRef(code).onSnapshot(s=>{
         if(!s.exists){ if(s.metadata.fromCache) return; cb(null); return; } const d=s.data(); // 電波がなく手元にもない時は、届くまで待つ
         if(d.expireAt&&d.expireAt.toMillis()<Date.now()){cb(null);return;}
-        ev={code,date:d.date,name:d.name||'',course:d.course||'',pars:d.pars,players:d.players,groups:d.groups||{},scores:sc}; cb(ev);
+        ev={code,date:d.date,name:d.name||'',course:d.course||'',pars:d.pars,players:d.players,groups:d.groups||{},scores:sc,gstate:gs}; cb(ev);
       },()=>cb(null));
       const u2=evRef(code).collection('scores').onSnapshot(q=>{
         q.docChanges().forEach(ch=>{const m=(ch.doc.data()||{}).s||{}; sc[ch.doc.id]=Array.from({length:H},(_,i)=>m[i]??null);});
         if(ev){ev.scores=sc; cb(ev);}
       },()=>{});
-      return ()=>{u1();u2();};},
+      // 組の中で共有する設定（ラスベガスの設定・ニアピン・持ち越しなど）
+      const u3=evRef(code).collection('gstate').onSnapshot(q=>{
+        q.docChanges().forEach(ch=>{if(ch.type==='removed') delete gs[ch.doc.id]; else gs[ch.doc.id]=ch.doc.data()||{};});
+        if(ev){ev.gstate=gs; cb(ev);}
+      },()=>{});
+      return ()=>{u1();u2();u3();};},
+    setGroupState(code,gid,patch){return evRef(code).collection('gstate').doc(String(gid)).set(patch,{merge:true});},
     // IDを発行（4桁の数字。使われていない番号を選ぶ）
     async createEvent(d){const exp=TS.fromMillis(endOf(d.date));
       // 発行できるのはメールアドレス（またはGoogle）で登録した人だけ。発行した人だけがあとで直せるように記録する
@@ -59,10 +65,12 @@
     // 主催者がイベントを削除する（スコア→イベントの順に消す）
     async deleteEvent(code){const ref=evRef(code);
       const q=await ref.collection('scores').get(); for(const d of q.docs){await d.ref.delete();}
+      try{const g=await ref.collection('gstate').get(); for(const d of g.docs){await d.ref.delete();}}catch(e){}
       await ref.delete();},
     // 期限が過ぎたイベントのデータを消す（発行した人のスマホで行う）
     async cleanup(code){const ref=evRef(code);
       for(let j=1;j<=60;j++){try{await ref.collection('scores').doc('p'+j).delete();}catch(e){}}
+      for(let j=1;j<=20;j++){try{await ref.collection('gstate').doc(String(j)).delete();}catch(e){}}
       try{await ref.delete();}catch(e){}},
     // 主催者が組を決める（ほかの組に入っていた人は、その組から移す）
     setGroup(code,gid,members){const ref=evRef(code);

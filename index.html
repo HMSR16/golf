@@ -598,7 +598,9 @@ const readOnly=()=>!!(shared&&canWrite===false);
 // apply: change R in place.  patch: the same change in shared-document form
 function mutate(apply,patch){
   if(readOnly()) return;
+  const gsBefore=L.link&&L.link.members&&R===L.local?gsProject(R,L.link.members):null;
   apply(R);
+  if(gsBefore) gsSend(gsBefore);
   if(shared){pending=pending?deepMerge(pending,patch):clone(patch); flush();}
   else saveL();
   render();
@@ -984,6 +986,7 @@ function demoBackend(){
       const G=ev.groups[k]; G.members=G.members.filter(x=>x!==pid); if(!G.members.length) delete ev.groups[k]; save(a); notify(code);},
     async cleanup(){},
     async deleteEvent(code){const a=all(); delete a[code]; save(a); notify(code);},
+    async setGroupState(code,gid,patch){const a=all(), ev=a[code]; if(!ev) return; const g=(ev.gstate||(ev.gstate={})); g[gid]=deepMerge(g[gid]||{},patch); save(a); notify(code);},
     // 主催者が組を決める（ほかの組に入っていた人は、その組から移す）
     async setGroup(code,gid,members){const a=all(), ev=a[code]; if(!ev) return;
       for(const k in ev.groups){if(k!==gid){ev.groups[k].members=ev.groups[k].members.filter(x=>!members.includes(x)); if(!ev.groups[k].members.length) delete ev.groups[k];}}
@@ -1054,6 +1057,37 @@ if(B.auth.isLink(location.href)){regLink=location.href; regStep='sent'; L.view='
   if(m){regMail=m; B.auth.completeLink(m,regLink).then(()=>{regStep=null; regLink=''; toast='登録できました。ホーム画面のアプリで使う場合は、アプリの中でも同じ手順で登録してください。'; render();}).catch(()=>{regMsg='リンクの期限が切れているか、すでに使われています。もう一度確認メールを送ってください。'; regStep=null; render();});}}
 
 // 共有中の組の名前・パー・スコアを、このスマホの表示に反映
+/* ---------- 組の中で共有する設定（ラスベガスの設定とホールごとの入力） ----------
+   スマホごとに「自分＝0番の欄」なので、人は欄の番号ではなくID（p1など）で共有する */
+function gsProject(R0,mem){const pid=k=>(k!=null&&mem[k])||null, s=R0.setup;
+  const pair=k=>k==null||!mem[0]||!mem[k]?null:[mem[0],mem[k]].sort().join('+'); // 0番の人とパートナーの組を、IDの組で表す
+  const per=a=>{const o={}; for(let k=0;k<4;k++) if(mem[k]) o[mem[k]]=clone(a[k]); return o;};
+  const st={lvOn:!!s.lvOn,mode:s.mode,multMode:s.multMode||'score',split:!!s.split,orderSet:!!s.orderSet,
+    pair:pair(s.fixedPartner),order:(s.order||[]).map(pid),hcp:per(s.hcp),hcpPar:per(s.hcpPar),hcp2:per(s.hcp2),hcpPar2:per(s.hcpPar2)};
+  const holes={}; R0.holes.forEach((H,i)=>{holes[i]={np:pid(H.np),npc:Number(H.npc)||0,carry:Number(H.carry)||0,mult:Number(H.mult)||1,pair:pair(H.partner),h:per(H.h)};});
+  return {setup:st,holes};}
+function gsApply(R0,d,mem){if(!d) return; const slot=id=>{const k=mem.indexOf(id); return k<0?null:k;}, s=R0.setup, st=d.setup||{};
+  const partnerOf=pr=>{if(!pr) return null; const [x,y]=String(pr).split('+'); const me=mem[0];
+    if(x===me||y===me) return slot(x===me?y:x); const o=[1,2,3].find(k=>mem[k]&&mem[k]!==x&&mem[k]!==y); return o==null?null:o;};
+  const per=(o,a)=>{if(!o) return; for(let k=0;k<4;k++) if(mem[k]&&o[mem[k]]!=null) a[k]=clone(o[mem[k]]);};
+  ['lvOn','mode','multMode','split','orderSet'].forEach(k=>{if(st[k]!==undefined) s[k]=st[k];});
+  if(st.pair!==undefined){const p=partnerOf(st.pair); if(p!=null) s.fixedPartner=p;}
+  if(Array.isArray(st.order)){const o=st.order.map(slot).filter(k=>k!=null); s.order=o.concat([0,1,2,3].filter(k=>!o.includes(k)));}
+  per(st.hcp,s.hcp); per(st.hcpPar,s.hcpPar); per(st.hcp2,s.hcp2); per(st.hcpPar2,s.hcpPar2);
+  const hs=d.holes||{}; R0.holes.forEach((H,i)=>{const h=hs[i]; if(!h) return;
+    if(h.np!==undefined) H.np=h.np==null?null:slot(h.np);
+    ['npc','carry','mult'].forEach(k=>{if(h[k]!==undefined) H[k]=h[k];});
+    if(h.pair!==undefined) H.partner=partnerOf(h.pair);
+    if(h.h) per(h.h,H.h);});}
+// 変わったところだけを取り出す（2人が別々のホールを同時に入れても、上書きし合わないように）
+function gsDiff(a,b){const out={}; let any=false;
+  for(const k of new Set([...Object.keys(a||{}),...Object.keys(b||{})])){const x=a&&a[k], y=b&&b[k];
+    if(y&&typeof y==='object'&&!Array.isArray(y)&&x&&typeof x==='object'&&!Array.isArray(x)){const d=gsDiff(x,y); if(d){out[k]=d; any=true;}}
+    else if(JSON.stringify(x)!==JSON.stringify(y)){out[k]=y===undefined?null:clone(y); any=true;}}
+  return any?out:null;}
+function gsSend(before){const lk=L.link; if(!lk||!lk.members||!B.setGroupState) return; const after=gsProject(R,lk.members), d=gsDiff(before,after);
+  if(!d) return; const ev=Shared.get(lk.code); if(ev){ev.gstate=ev.gstate||{}; ev.gstate[lk.gid]=deepMerge(ev.gstate[lk.gid]||{},d);} // 手元の表示を先に更新
+  B.setGroupState(lk.code,lk.gid,d).catch(()=>{});}
 function syncLinked(){curEv=null; const lk=L.link; if(!lk) return;
   const ev=Shared.get(lk.code), st=Shared.status(lk.code);
   if(st==='loading') return;
@@ -1067,10 +1101,11 @@ function syncLinked(){curEv=null; const lk=L.link; if(!lk) return;
   for(let k=0;k<4;k++){const pid=mem[k]; R0.setup.names[k]=pid?pName(ev,pid):'（空き）';}
   R0.holes.forEach((H,i)=>{H.par=ev.pars[i]; for(let k=0;k<4;k++){const pid=mem[k]; H.s[k]=pid&&ev.scores[pid]?(ev.scores[pid][i]??null):null;}});
   R0.setup.me=0; R0.setup.date=ev.date; R0.setup.course=evTitle(ev); R0.setup.startIn=grpStart(ev,lk.gid)==='in';
+  gsApply(R0,ev.gstate&&ev.gstate[lk.gid],mem); // 同じ組の人が入れた設定・ニアピンなど
   saveL();
 }
 function linkTo(ev,gid,pid){L.local={setup:defaultSetup(),holes:blankHoles()}; L.link={code:ev.code,pid,gid,at:Date.now()}; L.cur=grpStart(ev,gid)==='in'?9:0; L.pmode='code';
-  J={step:'code',code:'',msg:'',early:false,me:null,picks:[]}; saveL(); toast=`${gid}組で参加しました。スコアは同じ組の人と共有されます。`; render();}
+  J={step:'code',code:'',msg:'',early:false,me:null,picks:[]}; saveL(); toast=`${gid}組で参加しました。スコアとラスベガスの設定（ニアピン・持ち越し・倍率など）は、同じ組の人と共有されます。`; render();}
 const localHasScores=()=>L.local.holes.some(H=>H.s.some(v=>v!=null));
 
 /* ---------- 順位表とスコアカード ---------- */
@@ -1433,6 +1468,7 @@ function vHelp(){
       <dt>2人・3人の組</dt><dd>ラスベガスは「しない」にする。IDなしで使う時は、使わない欄の名前を消す。</dd>
       <dt>共有データはいつ消える？</dt><dd>開催日の0時から48時間。残したい人は、その前に「保存して終了」。</dd>
       <dt>10番からスタートする時は？</dt><dd>コンペは、主催者が参加者を「INスタート」に入れると、その組は10番から始まります（10→18→1→9）。IDなしの時は、設定の「スタート」でINを選びます。</dd>
+      <dt>同じ組の人と何が共有される？</dt><dd>スコア、ラスベガスの設定（する・しない、ペアの組み方、倍率対象、ハンデ、オナー順）、ホールごとのニアピン・持ち越し・倍率。誰か1人が入れれば全員に出る。マッチプレー・ピンポンパン・パット数は各自。</dd>
       <dt>同じ組で2人が入力したら？</dt><dd>後から入れた数字が使われる。</dd>
     </dl>`)}
   </section>`;}
