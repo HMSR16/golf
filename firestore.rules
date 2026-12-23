@@ -24,6 +24,11 @@ service cloud.firestore {
         allow delete: if !evExists(code) || request.time > evData(code).expireAt
           || (request.auth != null && request.auth.uid == evData(code).owner);
       }
+      match /matches/{mid} {
+        allow read, create, update: if evExists(code) && request.time < evData(code).expireAt;
+        allow delete: if !evExists(code) || request.time > evData(code).expireAt
+          || (request.auth != null && request.auth.uid == evData(code).owner);
+      }
       match /gstate/{gid} {
         allow read, create, update: if evExists(code) && request.time < evData(code).expireAt;
         allow delete: if !evExists(code) || request.time > evData(code).expireAt

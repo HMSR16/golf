@@ -20,11 +20,11 @@
 
   window.VEGAS_BACKEND={name:'firebase',
     // イベント（ID）の内容とスコアを見張って、変わるたびに cb を呼ぶ
-    watch(code,cb){let ev=null; const sc={}, gs={};
+    watch(code,cb){let ev=null; const sc={}, gs={}, ms={};
       const u1=evRef(code).onSnapshot(s=>{
         if(!s.exists){ if(s.metadata.fromCache) return; cb(null); return; } const d=s.data(); // 電波がなく手元にもない時は、届くまで待つ
         if(d.expireAt&&d.expireAt.toMillis()<Date.now()){cb(null);return;}
-        ev={code,date:d.date,name:d.name||'',course:d.course||'',pars:d.pars,players:d.players,groups:d.groups||{},scores:sc,gstate:gs}; cb(ev);
+        ev={code,date:d.date,name:d.name||'',course:d.course||'',pars:d.pars,players:d.players,groups:d.groups||{},scores:sc,gstate:gs,matches:ms}; cb(ev);
       },()=>cb(null));
       const u2=evRef(code).collection('scores').onSnapshot(q=>{
         q.docChanges().forEach(ch=>{const m=(ch.doc.data()||{}).s||{}; sc[ch.doc.id]=Array.from({length:H},(_,i)=>m[i]??null);});
@@ -35,7 +35,13 @@
         q.docChanges().forEach(ch=>{if(ch.type==='removed') delete gs[ch.doc.id]; else gs[ch.doc.id]=ch.doc.data()||{};});
         if(ev){ev.gstate=gs; cb(ev);}
       },()=>{});
-      return ()=>{u1();u2();u3();};},
+      // マッチプレー・ピンポンパンの共有（2人のIDの組ごと）
+      const u4=evRef(code).collection('matches').onSnapshot(q=>{
+        q.docChanges().forEach(ch=>{if(ch.type==='removed') delete ms[ch.doc.id]; else ms[ch.doc.id]=ch.doc.data()||{};});
+        if(ev){ev.matches=ms; cb(ev);}
+      },()=>{});
+      return ()=>{u1();u2();u3();u4();};},
+    setMatch(code,key,patch){return evRef(code).collection('matches').doc(key).set(patch,{merge:true});},
     setGroupState(code,gid,patch){return evRef(code).collection('gstate').doc(String(gid)).set(patch,{merge:true});},
     // IDを発行（4桁の数字。使われていない番号を選ぶ）
     async createEvent(d){const exp=TS.fromMillis(endOf(d.date));
@@ -66,6 +72,7 @@
     async deleteEvent(code){const ref=evRef(code);
       const q=await ref.collection('scores').get(); for(const d of q.docs){await d.ref.delete();}
       try{const g=await ref.collection('gstate').get(); for(const d of g.docs){await d.ref.delete();}}catch(e){}
+      try{const g=await ref.collection('matches').get(); for(const d of g.docs){await d.ref.delete();}}catch(e){}
       await ref.delete();},
     // 期限が過ぎたイベントのデータを消す（発行した人のスマホで行う）
     async cleanup(code){const ref=evRef(code);

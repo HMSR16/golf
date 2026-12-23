@@ -266,6 +266,8 @@ td .num{font-family:var(--font-num);font-size:21px;line-height:1.2}
 .sttag.in{background:var(--teamB)}
 .stblock{display:grid;gap:6px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px}
 .sthead{display:flex;align-items:center;gap:8px}
+.mhside{display:grid;gap:6px;padding:8px 0;border-top:1px dashed var(--line)}
+.mhside .hname{font-weight:700}
 .tsrow{display:flex;align-items:center;gap:10px;margin-top:6px}
 .npc{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .extra{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -428,9 +430,11 @@ function hcfg(i){const b=R.setup.split&&i>=9; return {type:b?R.setup.hcp2:R.setu
 function hcpOf(i,k){const c=hcfg(i), t=c.type[k]; if(t==='all1') return 1;
   if(t==='par') return Number(c.par[k][R.holes[i].par])||0;
   if(t==='hole') return Number(R.holes[i].h[k])||0; return 0;}
-// ハンデを引いてもパーより良くはならない
-function net(i,k){const g=R.holes[i].s[k], par=R.holes[i].par; if(g==null) return null;
-  return g>par?Math.max(par,g-hcpOf(i,k)):g;}
+// ハンデ：プラスの数は引く（パーより良くはならない）、マイナスの数はプラスハンデで足す（+1＝1打足す）
+function netG(g,par,h){if(g==null) return null; h=Number(h)||0; return h<0?g-h:(g>par?Math.max(par,g-h):g);}
+const fmtH=v=>{v=Number(v)||0; return v<0?'+'+(-v):String(v);};
+const HMIN=-9, HMAX=9, clampH=v=>Math.max(HMIN,Math.min(HMAX,v));
+function net(i,k){const g=R.holes[i].s[k], par=R.holes[i].par; return netG(g,par,hcpOf(i,k));}
 function usedHcp(i,k){const g=R.holes[i].s[k]; return g==null?0:g-net(i,k);}
 // パーとの差で表示（ハンデを引く前の実際のスコア）
 function scoreBadge(g,par){ if(g==null) return '';
@@ -504,17 +508,19 @@ const MN=k=>isExt(k)?(R.setup.mp.names[k]||'場外'):N(k);
 const mpSc=(i,k)=>{if(!isExt(k)) return R.holes[i].s[k]??null; const lk=R.setup.mp.lk&&R.setup.mp.lk[k];
   if(lk&&curEv&&R===L.local) return (curEv.scores[lk]||[])[i]??null; return (R.setup.mp.xs[k]||[])[i]??null;};
 function mpMatches(){const s=R.setup, me=s.me; if(me==null||!s.mp||!s.mpOn) return [];
-  return s.mp.opps.filter(o=>o!==me&&o<4).concat(s.mp.ext).map(o=>({a:me,b:o}));}
-// ハンデは対戦ごと。who: none=なし / me=自分がもらう / opp=相手がもらう
+  const off=s.mp.xoff||{}; return s.mp.opps.filter(o=>o!==me&&o<4).concat(s.mp.ext.filter(o=>!off[o])).map(o=>({a:me,b:o}));}
 // mode: par=パー3・4・5ごと / holes=選んだホールで各1打
-const mhOf=o=>{const h=R.setup.mp.mh[o]; return h&&h.v?{mode:'par',holes:[],...h}:{who:'none',v:{3:0,4:0,5:0},mode:'par',holes:[]};};
+// ハンデは対戦ごとに、自分(me)と相手(op)それぞれ。mode: none / par（パー別・+付きは足す）/ holes（選んだホールで1打ずつ引く）
+const mhSide=x=>({mode:'none',v:{3:0,4:0,5:0},holes:[],...(x||{}),v:{3:0,4:0,5:0,...((x&&x.v)||{})},holes:((x&&x.holes)||[]).slice()});
+function mhNorm(h){if(!h) return {me:mhSide(),op:mhSide()}; if(h.me||h.op) return {me:mhSide(h.me),op:mhSide(h.op)};
+  const old={mode:h.mode||'par',v:h.v,holes:h.holes}; return {me:mhSide(h.who==='me'?old:null),op:mhSide(h.who==='opp'?old:null)};} // 前の形（who）から変換
+const mhOf=o=>mhNorm(R.setup.mp.mh[o]);
 // つみ（対戦ごと）：ありなら、引き分けのホールの分を次に勝った人に足す
 const mpTs=o=>!!(R.setup.mp.ts&&R.setup.mp.ts[o]);
-function mpHc(i,k,m){const h=mhOf(m.b); if(!((h.who==='me'&&k===m.a)||(h.who==='opp'&&k===m.b))) return 0;
+function mpHc(i,k,m){const H=mhOf(m.b), h=k===m.a?H.me:k===m.b?H.op:null; if(!h||h.mode==='none') return 0;
   if(h.mode==='holes') return h.holes.includes(i)?1:0;
   return Number(h.v[R.holes[i].par])||0;}
-function mpNet(i,k,m){const g=mpSc(i,k),par=R.holes[i].par,h=mpHc(i,k,m); if(g==null) return null;
-  return g>par?Math.max(par,g-h):g;} // ハンデを引いてもパーより良くはしない
+function mpNet(i,k,m){return netG(mpSc(i,k),R.holes[i].par,mpHc(i,k,m));} // 引く時はパーより良くはしない・+は足す
 // up>0 なら自分がリード。勝ちが決まっても18Hまで数える
 // 相手のスタート（同じイベントの別の組の人なら、その人の組のスタート）。分からない時は自分と同じ
 function oppStartIn(o){if(!isExt(o)) return !!R.setup.startIn; const pid=R.setup.mp.lk&&R.setup.mp.lk[o];
@@ -553,11 +559,14 @@ function mpText(){return mpMatches().map(m=>`マッチ 自分 vs ${MN(m.b)}：${
 /* ---------- ピンポンパン（前半＝ピン・後半＝ポン・合計＝パン、それぞれ1ポイント） ---------- */
 function ppMatches(){const s=R.setup; if(s.me==null||!s.ppOn||!s.pp) return [];
   return (s.pp.opps||[]).filter(o=>o!==s.me&&(o<4?slotOn(o):(s.mp.ext||[]).includes(o))).map(o=>({a:s.me,b:o}));}
-const ppHcOf=o=>({who:'none',f:0,b:0,...((R.setup.pp&&R.setup.pp.hc&&R.setup.pp.hc[o])||{})});
+// ピンポンパンのハンデ：自分(me)と相手(op)それぞれ前半f・後半b（マイナスは+＝足す）
+function ppNorm(h){const z=x=>({f:Number(x&&x.f)||0,b:Number(x&&x.b)||0}); if(!h) return {me:z(),op:z()}; if(h.me||h.op) return {me:z(h.me),op:z(h.op)};
+  return {me:z(h.who==='me'?h:null),op:z(h.who==='opp'?h:null)};}
+const ppHcOf=o=>ppNorm(R.setup.pp&&R.setup.pp.hc&&R.setup.pp.hc[o]);
 function ppRun(m){const h=ppHcOf(m.b);
-  const seg=(a,b,hs)=>{let ga=0,gb=0,n=0; for(let i=a;i<=b;i++){const x=mpSc(i,m.a), y=mpSc(i,m.b); if(x!=null&&y!=null){ga+=x;gb+=y;n++;}}
-    const ha=h.who==='me'?hs:0, hb=h.who==='opp'?hs:0; return {ga,gb,ha,hb,na:ga-ha,nb:gb-hb,n,full:n===b-a+1};};
-  const F=seg(0,8,Number(h.f)||0), K=seg(9,17,Number(h.b)||0);
+  const seg=(a,b,ha,hb)=>{let ga=0,gb=0,n=0; for(let i=a;i<=b;i++){const x=mpSc(i,m.a), y=mpSc(i,m.b); if(x!=null&&y!=null){ga+=x;gb+=y;n++;}}
+    return {ga,gb,ha,hb,na:ga-ha,nb:gb-hb,n,full:n===b-a+1};};
+  const F=seg(0,8,h.me.f,h.op.f), K=seg(9,17,h.me.b,h.op.b);
   const T={ga:F.ga+K.ga,gb:F.gb+K.gb,ha:F.ha+K.ha,hb:F.hb+K.hb,na:F.na+K.na,nb:F.nb+K.nb,n:F.n+K.n,full:F.full&&K.full};
   const segs=[['ピン','前半'],['ポン','後半'],['パン','合計']].map(([k,l],j)=>{const x=[F,K,T][j]; return {k,l,x,r:x.full?(x.na<x.nb?1:x.nb<x.na?-1:0):null};});
   const w=segs.filter(s=>s.r===1).length, l=segs.filter(s=>s.r===-1).length, d=segs.filter(s=>s.r===0).length;
@@ -578,17 +587,16 @@ function ppSummary(){const ms=ppMatches(); if(!ms.length) return '';
 function ppSetupCard(s){
   if(s.me==null) return `<section class="card"><div class="label">ピンポンパン</div><div class="note">上の「自分はどの人？」で自分を選ぶと、設定できます。</div></section>`;
   const pp=s.pp||{opps:[],hc:{}}, cand=[0,1,2,3].filter(k=>k!==s.me&&slotOn(k)).concat(s.mp.ext||[]), ms=ppMatches();
-  const hc=ms.map(m=>{const h=ppHcOf(m.b), o=m.b;
+  const hc=ms.map(m=>{const H=ppHcOf(m.b), o=m.b;
     return `<div class="hbox"><div><b>${mpVs(m)}</b></div>
-      <div class="chips" data-ppw="${o}">${[['none','なし'],['me','自分がもらう'],['opp',`${esc(MN(o))}がもらう`]].map(([v,l])=>`<button class="chip" data-v="${v}" aria-pressed="${h.who===v}">${l}</button>`).join('')}</div>
-      ${h.who!=='none'?`<div class="parh">${[['f','前半'],['b','後半']].map(([k,l])=>`<div class="mini-step"><span>${l}</span><button data-pph="${o}|${k}" data-d="-1" aria-label="${l}のハンデを減らす">−</button><b>${Number(h[k])||0}</b><button data-pph="${o}|${k}" data-d="1" aria-label="${l}のハンデを増やす">＋</button></div>`).join('')}</div>`:''}</div>`;}).join('');
+      ${[['me',`${esc(MN(m.a))}（自分）`],['op',esc(MN(o))]].map(([sd,l])=>`<div class="mhside"><div class="hname">${l}</div><div class="parh">${[['f','前半'],['b','後半']].map(([k,t])=>`<div class="mini-step"><span>${t}</span><button data-pph="${o}|${sd}|${k}" data-d="-1" aria-label="${t}のハンデを減らす">−</button><b>${fmtH(H[sd][k])}</b><button data-pph="${o}|${sd}|${k}" data-d="1" aria-label="${t}のハンデを増やす">＋</button></div>`).join('')}</div></div>`).join('')}</div>`;}).join('');
   return `<section class="card"><div class="label">ピンポンパン（自分 vs 相手）</div>
     <div class="note">前半（ピン）・後半（ポン）・合計（パン）の3つで勝ち負けを決めます。全勝で3ポイント。</div>
     <div class="label">対戦相手</div>
     <div class="chips">${cand.map(k=>`<button class="chip" data-ppo="${k}" aria-pressed="${(pp.opps||[]).includes(k)}">${esc(MN(k))}</button>`).join('')}</div>
     <div class="note">何人でも選べます。場外の人は、マッチプレーの設定で追加した人から選べます。</div>
     ${ms.length?`<div class="label">ハンデ（対戦ごと・前半と後半に引く打数）</div><div class="mlist">${hc}</div>
-      <div class="note">例：「自分がもらう」で前半2・後半1 → 前半の合計から2打、後半の合計から1打、合計から3打引いて比べます。</div>`:''}
+      <div class="note">数字は引く打数、「+」付きは足す打数。例：自分 前半2・後半1 → 前半の合計から2打、後半から1打、合計から3打引く。相手 前半+1 → 相手の前半の合計に1打足す。</div>`:''}
   </section>`;}
 
 /* ---------- writing: local or shared ---------- */
@@ -598,9 +606,9 @@ const readOnly=()=>!!(shared&&canWrite===false);
 // apply: change R in place.  patch: the same change in shared-document form
 function mutate(apply,patch){
   if(readOnly()) return;
-  const gsBefore=L.link&&L.link.members&&R===L.local?gsProject(R,L.link.members):null;
+  const gsBefore=L.link&&L.link.members&&R===L.local?gsProject(R,L.link.members):null, mBefore=gsBefore&&curEv?mProject(R,L.link.members,curEv):null;
   apply(R);
-  if(gsBefore) gsSend(gsBefore);
+  if(gsBefore) gsSend(gsBefore); if(mBefore) mSend(mBefore);
   if(shared){pending=pending?deepMerge(pending,patch):clone(patch); flush();}
   else saveL();
   render();
@@ -738,7 +746,7 @@ function endCard(){
     <div class="endrow${ended?' noback':''}"><button class="btn danger" id="discardEnd">保存しない</button>${REG?'<button class="btn big" id="saveEnd">保存して終了</button>':'<button class="btn big" id="regGo">登録して保存する</button>'}${ended?'':`<button class="btn ghost" id="endBack">戻る</button>`}</div></section>`;
 }
 function hcpBlock(s,h){const T=h?s.hcp2:s.hcp, P=h?s.hcpPar2:s.hcpPar;
-  return `<div class="hcpgrid">${[0,1,2,3].map(k=>`<div class="hcpp"><div class="hname">${esc(N(k))}</div><div class="chips" data-hcp="${k}" data-half="${h}">${[['none','なし'],['all1','オール1'],['par','パー別'],['hole','ホールごと']].map(([v,l])=>`<button class="chip" data-hv="${v}" aria-pressed="${T[k]===v}">${l}</button>`).join('')}</div>${T[k]==='par'?`<div class="parh">${[3,4,5].map(p=>`<div class="mini-step"><span>パー${p}</span><button data-pk="${k}" data-pp="${p}" data-half="${h}" data-d="-1" aria-label="パー${p}のハンデを減らす">−</button><b>${P[k][p]}</b><button data-pk="${k}" data-pp="${p}" data-half="${h}" data-d="1" aria-label="パー${p}のハンデを増やす">＋</button></div>`).join('')}</div>`:''}</div>`).join('')}</div>`;}
+  return `<div class="hcpgrid">${[0,1,2,3].map(k=>`<div class="hcpp"><div class="hname">${esc(N(k))}</div><div class="chips" data-hcp="${k}" data-half="${h}">${[['none','なし'],['all1','オール1'],['par','パー別'],['hole','ホールごと']].map(([v,l])=>`<button class="chip" data-hv="${v}" aria-pressed="${T[k]===v}">${l}</button>`).join('')}</div>${T[k]==='par'?`<div class="parh">${[3,4,5].map(p=>`<div class="mini-step"><span>パー${p}</span><button data-pk="${k}" data-pp="${p}" data-half="${h}" data-d="-1" aria-label="パー${p}のハンデを減らす">−</button><b>${fmtH(P[k][p])}</b><button data-pk="${k}" data-pp="${p}" data-half="${h}" data-d="1" aria-label="パー${p}のハンデを増やす">＋</button></div>`).join('')}</div>`:''}</div>`).join('')}</div>`;}
 // ラスベガス・マッチプレーを「する／しない」
 function onOff(kind,on){const nm=kind==='lv'?'ラスベガス':kind==='mp'?'マッチプレー':'ピンポンパン';
   return `<section class="card"><div class="label">${nm}を</div><div class="chips onoff" id="${kind}On"><button class="chip" data-on="1" aria-pressed="${on}">する</button><button class="chip" data-on="0" aria-pressed="${!on}">しない</button></div>
@@ -810,13 +818,14 @@ function mpSetupCard(s){const mp=s.mp;
     if(extDel===id) return `<div class="confirm"><div><b>${esc(MN(id))}</b> を外しますか？ 入力したスコアと、この人との対戦も消えます。元に戻せません。</div><div class="row"><button class="btn danger" id="extDelYes">外す</button><button class="btn ghost" id="extDelNo">やめる</button></div></div>`;
     return `<div class="extrow"><input type="text" id="ename${id}" value="${esc(MN(id))}" aria-label="場外の相手の名前">${mp.lk&&mp.lk[id]?`<span class="chip">自動 ${cnt}/18</span>`:`<button class="chip" data-eopen="${id}" aria-pressed="${extOpen===id}">スコア ${cnt}/18</button>`}<button class="chip" data-edel="${id}">外す</button></div>
       ${extOpen===id?`<div class="bulk">${R.holes.map((H,i)=>`<div class="mini-step"><span class="hn">${i+1}H<small>P${H.par}</small></span><span class="row" style="gap:4px"><button data-bk="${id}" data-bi="${i}" data-d="-1" aria-label="${i+1}H 1打減らす">−</button><b>${mpSc(i,id)??'–'}</b><button data-bk="${id}" data-bi="${i}" data-d="1" aria-label="${i+1}H 1打増やす">＋</button></span></div>`).join('')}</div><div class="note">−＋の初回タップでパーが入ります。</div>`:''}`;}).join('');
-  const hc=ms.map(m=>{const h=mhOf(m.b), o=m.b;
+  const hc=ms.map(m=>{const H=mhOf(m.b), o=m.b;
     return `<div class="hbox"><div><b>${mpVs(m)}</b></div>
-      <div class="chips" data-mw="${o}">${[['none','なし'],['me','自分がもらう'],['opp',`${esc(MN(o))}がもらう`]].map(([v,l])=>`<button class="chip" data-v="${v}" aria-pressed="${h.who===v}">${l}</button>`).join('')}</div>
-      ${h.who!=='none'?`<div class="chips" data-mm="${o}"><button class="chip" data-m="par" aria-pressed="${h.mode==='par'}">パー別</button><button class="chip" data-m="holes" aria-pressed="${h.mode==='holes'}">ホールを選ぶ</button></div>
-      ${h.mode==='holes'?`<div class="hsel">${R.holes.map((H,i)=>`<button class="hs" data-mhh="${o}" data-hi="${i}" aria-pressed="${h.holes.includes(i)}">${i+1}<small>P${H.par}</small></button>`).join('')}</div>
-        <div class="note"><b>${h.holes.length}打</b>（選んだ${h.holes.length}ホールで、1打ずつ引きます）。タップで選ぶ・もう一度タップで外す。</div>`
-      :`<div class="parh">${[3,4,5].map(p=>`<div class="mini-step"><span>パー${p}</span><button data-mo="${o}" data-hp="${p}" data-d="-1" aria-label="パー${p}のハンデを減らす">−</button><b>${h.v[p]}</b><button data-mo="${o}" data-hp="${p}" data-d="1" aria-label="パー${p}のハンデを増やす">＋</button></div>`).join('')}</div>`}`:''}
+      ${[['me',`${esc(MN(m.a))}（自分）`],['op',esc(MN(o))]].map(([sd,l])=>{const h=H[sd], key=`${o}|${sd}`;
+        return `<div class="mhside"><div class="hname">${l}</div>
+        <div class="chips" data-mw="${key}">${[['none','なし'],['par','パー別'],['holes','ホールを選ぶ']].map(([v,t])=>`<button class="chip" data-v="${v}" aria-pressed="${h.mode===v}">${t}</button>`).join('')}</div>
+        ${h.mode==='holes'?`<div class="hsel">${R.holes.map((Hh,i)=>`<button class="hs" data-mhh="${key}" data-hi="${i}" aria-pressed="${h.holes.includes(i)}">${i+1}<small>P${Hh.par}</small></button>`).join('')}</div>
+          <div class="note"><b>${h.holes.length}打</b>（選んだ${h.holes.length}ホールで、1打ずつ引きます）。タップで選ぶ・もう一度タップで外す。</div>`
+        :h.mode==='par'?`<div class="parh">${[3,4,5].map(p=>`<div class="mini-step"><span>パー${p}</span><button data-mo="${key}" data-hp="${p}" data-d="-1" aria-label="パー${p}のハンデを減らす">−</button><b>${fmtH(h.v[p])}</b><button data-mo="${key}" data-hp="${p}" data-d="1" aria-label="パー${p}のハンデを増やす">＋</button></div>`).join('')}</div>`:''}</div>`;}).join('')}
       <div class="tsrow"><span class="label">つみ</span><div class="chips" data-mts="${o}"><button class="chip" data-t="1" aria-pressed="${mpTs(o)}">あり</button><button class="chip" data-t="0" aria-pressed="${!mpTs(o)}">なし</button></div></div></div>`;}).join('');
   return `<section class="card">
     <div class="label">マッチプレー（自分 vs 相手・任意）</div>
@@ -831,7 +840,7 @@ function mpSetupCard(s){const mp=s.mp;
     <button class="btn ghost" id="extAdd">場外の相手を追加（手入力）</button>
     ${mp.ext.length?'<div class="note">場外の人は追加すると自動で対戦になります。パーは「スコア」画面で入れたものを使います。</div>':''}
     ${ms.length?`<div class="label">ハンデ（対戦ごと・パー3・4・5ごとに引く打数）</div><div class="mlist">${hc}</div>
-      ${ms.some(m=>mhOf(m.b).who!=='none')?`      <div class="note">例：「自分がもらう」でパー4に1打、自分のスコア5 → ネット4で相手と比べます。ほかの対戦には影響しません。ハンデを引いてもパーより良くはなりません。</div>`:''}
+      ${ms.some(m=>{const H=mhOf(m.b); return H.me.mode!=='none'||H.op.mode!=='none';})?`      <div class="note">数字は引く打数、「+」付きは足す打数（プラスハンデ）。0からさらに−を押すと+になります。例：自分 パー4に1 → スコア5はネット4。相手 パー4に+1 → スコア4は5。ハンデを引いてもパーより良くはなりません。バーディーは実際の打数で決めます。ほかの対戦には影響しません。</div>`:''}
       <div class="note">勝ちが決まっても18Hまで数えて、最後に何ホール勝ち越し／負け越しかを表示します。</div>
       <div class="note">つみ「あり」：引き分けのホールを次に持ち越し、次に勝った人に足します。例：1H・2Hが引き分けで3Hに勝つと3ポイント。表示は「ポイント」になります。OUT・INでスタートが違う相手とは、2人の結果がそろうようにホール番号の順（1→18）で数えます。</div>`:''}
   </section>`;}
@@ -856,9 +865,9 @@ function vHole(){
     return `<div class="player ${team(k)}">
       <div class="pname"><span class="tag">${team(k)==='A'?'チームA':team(k)==='B'?'チームB':'　'}</span>
         <span>${esc(N(k))}${scoreBadge(H.s[k],H.par)}</span>
-        ${LV?`<span class="sub">${hc?`ハンデ${hc} → ネット ${H.s[k]==null?'–':net(i,k)}${H.s[k]!=null&&usedHcp(i,k)<hc?'（パーまで）':''}`:'ハンデなし'}</span>`:''}</div>
+        ${LV?`<span class="sub">${hc?`${hc<0?'プラスハンデ':'ハンデ'}${fmtH(hc)} → ネット ${H.s[k]==null?'–':net(i,k)}${hc>0&&H.s[k]!=null&&usedHcp(i,k)<hc?'（パーまで）':''}`:'ハンデなし'}</span>`:''}</div>
       <div class="step"><button data-k="${k}" data-d="-1" aria-label="${esc(N(k))} 1打減らす">−</button><span class="val">${H.s[k]??'–'}</span><button data-k="${k}" data-d="1" aria-label="${esc(N(k))} 1打増やす">＋</button></div>
-      ${LV&&hcfg(i).type[k]==='hole'?`<div class="hh">このホールのハンデ<div class="mini-step"><button data-hk="${k}" data-d="-1" aria-label="ハンデを減らす">−</button><b>${H.h[k]}</b><button data-hk="${k}" data-d="1" aria-label="ハンデを増やす">＋</button></div></div>`:''}
+      ${LV&&hcfg(i).type[k]==='hole'?`<div class="hh">このホールのハンデ<div class="mini-step"><button data-hk="${k}" data-d="-1" aria-label="ハンデを減らす">−</button><b>${fmtH(H.h[k])}</b><button data-hk="${k}" data-d="1" aria-label="ハンデを増やす">＋</button></div></div>`:''}
     </div>`}).join('');
   let res;
   if(!t) res=`<div class="note">パートナーを選ぶと計算します。</div>`;
@@ -918,7 +927,7 @@ function sumTable(clickable){
     rows.push(`<tr class="${clickable&&i===L.cur?'cur':''}"><td><div class="hcell">${clickable?`<button class="hbtn" data-go="${i}" aria-label="${i+1}番ホールを開く">${i+1}H</button>`:`${i+1}H`}${(Number(H.carry)||0)>0?`<span class="carryx">越${H.carry}</span>`:'<span></span>'}<span class="note hpar">Par${H.par}</span>${(Number(H.mult)||1)>1?`<b class="multx">×${H.mult}</b>`:'<span></span>'}</div></td>${[0,1,2,3].map(k=>{
       const g=H.s[k], h=usedHcp(i,k);
       const pt=p?`<div class="num ${p[k]>0?'pos':p[k]<0?'neg':''}">${sign(p[k])}</div>`:`<div class="num note">·</div>`;
-      return `<td>${pt}<div class="sc">${g==null?'–':g}${h?`<span class="hc">H${h}</span>`:''}</div></td>`;}).join('')}</tr>`);
+      return `<td>${pt}<div class="sc">${g==null?'–':g}${h?`<span class="hc">H${fmtH(h)}</span>`:''}</div></td>`;}).join('')}</tr>`);
     if(i===8||i===17){const a=i===8?0:9, s=halfTotals(a,i);
       rows.push(`<tr class="sub"><td>${i===8?'前半計':'後半計'}</td>${[0,1,2,3].map(k=>`<td><div class="num ${s.tot[k]>0?'pos':s.tot[k]<0?'neg':''}">${sign(s.tot[k])}</div><div class="sc">${s.gro[k]||'–'}</div></td>`).join('')}</tr>`);}}
   return `<div class="tablewrap"><table class="lvt ${R.setup.me!=null?'mc'+R.setup.me:''}"><thead><tr><th>ホール</th>${[0,1,2,3].map(k=>`<th class="${R.setup.me===k?'meh':''}"><span class="nmfit">${esc(N(k))}</span></th>`).join('')}</tr></thead>
@@ -986,6 +995,7 @@ function demoBackend(){
       const G=ev.groups[k]; G.members=G.members.filter(x=>x!==pid); if(!G.members.length) delete ev.groups[k]; save(a); notify(code);},
     async cleanup(){},
     async deleteEvent(code){const a=all(); delete a[code]; save(a); notify(code);},
+    async setMatch(code,key,patch){const a=all(), ev=a[code]; if(!ev) return; const g=(ev.matches||(ev.matches={})); g[key]=deepMerge(g[key]||{},patch); save(a); notify(code);},
     async setGroupState(code,gid,patch){const a=all(), ev=a[code]; if(!ev) return; const g=(ev.gstate||(ev.gstate={})); g[gid]=deepMerge(g[gid]||{},patch); save(a); notify(code);},
     // 主催者が組を決める（ほかの組に入っていた人は、その組から移す）
     async setGroup(code,gid,members){const a=all(), ev=a[code]; if(!ev) return;
@@ -1088,6 +1098,39 @@ function gsDiff(a,b){const out={}; let any=false;
 function gsSend(before){const lk=L.link; if(!lk||!lk.members||!B.setGroupState) return; const after=gsProject(R,lk.members), d=gsDiff(before,after);
   if(!d) return; const ev=Shared.get(lk.code); if(ev){ev.gstate=ev.gstate||{}; ev.gstate[lk.gid]=deepMerge(ev.gstate[lk.gid]||{},d);} // 手元の表示を先に更新
   B.setGroupState(lk.code,lk.gid,d).catch(()=>{});}
+/* ---------- マッチプレー・ピンポンパンの共有（同じイベントの人どうし） ----------
+   対戦ごとに「p1_p3」のような2人のIDの組で記録。ハンデは人のIDごと */
+const mKey=(a,b)=>[a,b].sort().join('_');
+function oppIdFor(R0,mem,q){const k=mem.indexOf(q); if(k>0) return k; const lk=R0.setup.mp.lk||{}; const x=Object.keys(lk).find(id=>lk[id]===q&&R0.setup.mp.ext.includes(+id)); return x==null?null:+x;}
+function mProject(R0,mem,ev){const me=mem[0], s=R0.setup, out={}; if(!ev||!me) return out;
+  const save=R; R=R0; try{
+  ev.players.forEach(p=>{const q=p.id; if(q===me) return; const o=oppIdFor(R0,mem,q), key=mKey(me,q);
+    if(o==null){out[key]={mp:{on:false},pp:{on:false}}; return;}
+    const inMp=o<4?s.mp.opps.includes(o):!(s.mp.xoff||{})[o], H=mhOf(o), P=ppHcOf(o);
+    out[key]={mp:{on:!!inMp,ts:!!(s.mp.ts&&s.mp.ts[o]),h:{[me]:H.me,[q]:H.op}},pp:{on:!!(s.pp&&(s.pp.opps||[]).includes(o)),h:{[me]:P.me,[q]:P.op}}};});
+  } finally{R=save;}
+  return out;}
+function mApply(R0,ms,mem,ev){const me=mem[0], s=R0.setup; if(!ms||!me) return;
+  const mk=L.link.mk||(L.link.mk={});
+  Object.keys(ms).forEach(key=>{const ids=key.split('_'); if(!ids.includes(me)) return; const q=ids[0]===me?ids[1]:ids[0], d=ms[key]||{};
+    if(!ev.players.some(p=>p.id===q)) return;
+    const mpOn=!!(d.mp&&d.mp.on), ppOn=!!(d.pp&&d.pp.on); let o=oppIdFor(R0,mem,q);
+    if(o==null){ if(!mpOn&&!ppOn) return; // 別の組の人：場外の相手として追加（スコアは共有から自動で入る）
+      const mp=s.mp; o=Math.max(3,...mp.ext,...Object.keys(mp.names).map(Number))+1; mp.ext.push(o); mp.names[o]=pName(ev,q); mp.xs[o]=Array(HOLES).fill(null); (mp.lk||(mp.lk={}))[o]=q;}
+    if(d.mp){ if(d.mp.on!==undefined){ if(o<4){const has=s.mp.opps.includes(o); if(mpOn&&!has) s.mp.opps.push(o); if(!mpOn&&has) s.mp.opps=s.mp.opps.filter(x=>x!==o);} else (s.mp.xoff||(s.mp.xoff={}))[o]=!mpOn; }
+      if(d.mp.ts!==undefined) (s.mp.ts||(s.mp.ts={}))[o]=!!d.mp.ts;
+      if(d.mp.h){const cur=mhNorm(s.mp.mh[o]); s.mp.mh[o]={me:d.mp.h[me]?mhSide(d.mp.h[me]):cur.me, op:d.mp.h[q]?mhSide(d.mp.h[q]):cur.op};}
+      if(mpOn&&!mk[key+'m']){mk[key+'m']=1; s.mpOn=true;} }
+    if(d.pp){ if(!s.pp) s.pp={opps:[],hc:{}}; if(!s.pp.hc) s.pp.hc={};
+      if(d.pp.on!==undefined){const has=s.pp.opps.includes(o); if(ppOn&&!has) s.pp.opps.push(o); if(!ppOn&&has) s.pp.opps=s.pp.opps.filter(x=>x!==o);}
+      if(d.pp.h){const cur=ppNorm(s.pp.hc[o]); s.pp.hc[o]={me:d.pp.h[me]?ppNorm({me:d.pp.h[me]}).me:cur.me, op:d.pp.h[q]?ppNorm({me:d.pp.h[q]}).me:cur.op};}
+      if(ppOn&&!mk[key+'p']){mk[key+'p']=1; s.ppOn=true;} }
+  });}
+function mSend(before){const lk=L.link, ev=curEv; if(!lk||!lk.members||!ev||!B.setMatch) return; const after=mProject(R,lk.members,ev);
+  Object.keys(after).forEach(key=>{const d=gsDiff(before[key],after[key]); if(!d) return;
+    ev.matches=ev.matches||{}; ev.matches[key]=deepMerge(ev.matches[key]||{},d); // 手元の表示を先に更新
+    const mk=lk.mk||(lk.mk={}); if(after[key].mp.on) mk[key+'m']=1; if(after[key].pp.on) mk[key+'p']=1;
+    B.setMatch(lk.code,key,d).catch(()=>{});});}
 function syncLinked(){curEv=null; const lk=L.link; if(!lk) return;
   const ev=Shared.get(lk.code), st=Shared.status(lk.code);
   if(st==='loading') return;
@@ -1102,6 +1145,7 @@ function syncLinked(){curEv=null; const lk=L.link; if(!lk) return;
   R0.holes.forEach((H,i)=>{H.par=ev.pars[i]; for(let k=0;k<4;k++){const pid=mem[k]; H.s[k]=pid&&ev.scores[pid]?(ev.scores[pid][i]??null):null;}});
   R0.setup.me=0; R0.setup.date=ev.date; R0.setup.course=evTitle(ev); R0.setup.startIn=grpStart(ev,lk.gid)==='in';
   gsApply(R0,ev.gstate&&ev.gstate[lk.gid],mem); // 同じ組の人が入れた設定・ニアピンなど
+  mApply(R0,ev.matches,mem,ev); // 自分が入っているマッチプレー・ピンポンパン
   saveL();
 }
 function linkTo(ev,gid,pid){L.local={setup:defaultSetup(),holes:blankHoles()}; L.link={code:ev.code,pid,gid,at:Date.now()}; L.cur=grpStart(ev,gid)==='in'?9:0; L.pmode='code';
@@ -1446,7 +1490,7 @@ function vHelp(){
       <li><b>後</b>：前で勝ったチームが後も勝てば+1。前が同点なら、後で勝ったチームに+1</li>
       <li><b>バーディー</b>：相手チームの前と後が入れ替わり、取った人のチームに+1</li>
       <li><b>ニアピン</b>：+1。<b>倍率</b>：そのホールの点数を2倍などに（設定の「倍率対象設定」で、スコアの勝敗だけにかけるか、全部にかけるかを選ぶ）。<b>持ち越し</b>：前のホールが同点の時、そのホールの前・後の勝敗で勝ったチームに足す（ニアピン・バーディー賞は含まない）。<b>ニアピンの持ち越し</b>：ニアピンの人を選ぶと入れられる。前のパー3でニアピンが出なかった分を、ニアピンの人のチームに足す</li>
-      <li>ハンデを引いてもパーより良くはならない</li>
+      <li>ハンデを引いてもパーより良くはならない。0からさらに−を押すと「+1」（プラスハンデ＝1打足す）。バーディーは実際の打数で決める</li>
     </ul>
     <p class="ex"><b>例</b>　Aチーム 4と5、Bチーム 5と6 → 前は4対5でA+1、後も5対6でA+1 → <b>Aが+2</b></p>
     <p class="ex"><b>例</b>　パー4で、Aチーム 3と5、Bチーム 4と6 → Aのバーディーで、Bは前6・後4に入れ替え。前は3対6でA+3、後は5対4でAが負けたので0、バーディー賞+1 → <b>Aが+4</b></p>`)}
@@ -1454,7 +1498,8 @@ function vHelp(){
     <p>自分と相手の1対1で、ホールごとに勝ち負けを数えます。勝ちが決まっても18Hまで数えます。</p>
     <p class="ex"><b>例</b>　自分が10ホール勝ち、相手が6ホール勝ち、2ホール引き分け → <b>4ホール勝ち越し</b></p>
     <p><b>つみ</b>：設定で「あり」にすると、引き分けのホールを次に持ち越し、次に勝った人に足します（1H・2Hが引き分けで3Hに勝つと3ポイント）。</p>
-    <p><b>ピンポンパン</b>：前半（ピン）・後半（ポン）・合計（パン）の打数を相手と比べ、勝ちは+1、負けは−1。全勝で3ポイント。ハンデは前半・後半ごとに、自分か相手のどちらがもらうかを選べます。</p>
+    <p><b>ピンポンパン</b>：前半（ピン）・後半（ポン）・合計（パン）の打数を相手と比べ、勝ちは+1、負けは−1。全勝で3ポイント。ハンデは自分と相手それぞれに前半・後半ごとに入れます（+付きは足す）。</p>
+    <p><b>共有</b>：IDで参加している人どうしなら、マッチプレーとピンポンパンの対戦・ハンデ・つみは、相手のスマホにも自動で出ます。</p>
     <p>途中は「2ホール勝ち越し（残り5H）」のように出ます。マスの数字は、その時点で何ホールリードしているか（同点はAS）。</p>`)}
   ${sec('6. 登録と履歴',`
     <p>履歴を残すのと、主催者としてIDを発行するには、メールアドレスの登録が必要です（「履歴」タブから）。</p>
@@ -1477,8 +1522,7 @@ function mpSet(f){const mp=clone(R.setup.mp); f(mp); mutate(r=>r.setup.mp=clone(
 function ppSet(f){const pp=clone(R.setup.pp||{opps:[],hc:{}}); if(!pp.hc) pp.hc={}; f(pp); mutate(r=>r.setup.pp=clone(pp),{setup:{pp}});}
 function bindPP(){
   document.querySelectorAll('[data-ppo]').forEach(b=>b.onclick=()=>{const o=+b.dataset.ppo; ppSet(pp=>{pp.opps=pp.opps.includes(o)?pp.opps.filter(x=>x!==o):pp.opps.concat([o]);});});
-  document.querySelectorAll('[data-ppw]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-v]'); if(!b) return; const o=g.dataset.ppw; ppSet(pp=>{pp.hc[o]={f:0,b:0,...(pp.hc[o]||{}),who:b.dataset.v};});});
-  document.querySelectorAll('[data-pph]').forEach(b=>b.onclick=()=>{const [o,hf]=b.dataset.pph.split('|'); ppSet(pp=>{const h=pp.hc[o]||(pp.hc[o]={who:'none',f:0,b:0}); h[hf]=Math.max(0,(Number(h[hf])||0)+(+b.dataset.d));});});}
+  document.querySelectorAll('[data-pph]').forEach(b=>b.onclick=()=>{const [o,sd,hf]=b.dataset.pph.split('|'); ppSet(pp=>{const H=ppNorm(pp.hc[o]); H[sd][hf]=clampH(H[sd][hf]+(+b.dataset.d)); pp.hc[o]=H;});});}
 function bindMp(){const $=id=>document.getElementById(id);
   if($('oppSel')) $('oppSel').onclick=e=>{const b=e.target.closest('[data-o]'); if(!b) return; const k=+b.dataset.o;
     mpSet(mp=>mp.opps=mp.opps.includes(k)?mp.opps.filter(x=>x!==k):mp.opps.concat([k]).sort());};
@@ -1492,15 +1536,13 @@ function bindMp(){const $=id=>document.getElementById(id);
     mpSet(mp=>{mp.ext=mp.ext.filter(x=>x!==id); delete mp.names[id]; delete mp.xs[id]; delete mp.mh[id]; if(mp.lk) delete mp.lk[id];});};
   document.querySelectorAll('[data-bk]').forEach(b=>b.onclick=()=>{const k=+b.dataset.bk, i=+b.dataset.bi, g=mpSc(i,k), par=R.holes[i].par;
     mpSet(mp=>{const a=mp.xs[k]||(mp.xs[k]=Array(HOLES).fill(null)); a[i]=g==null?par:Math.max(1,g+(+b.dataset.d));});});
-  document.querySelectorAll('[data-mw]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-v]'); if(!b) return; const o=g.dataset.mw;
-    mpSet(mp=>{const h=mp.mh[o]&&mp.mh[o].v?mp.mh[o]:(mp.mh[o]={who:'none',v:{3:0,4:0,5:0}}); h.who=b.dataset.v;});});
+  const mhEdit=(key,f)=>{const [o,sd]=key.split('|'); mpSet(mp=>{const H=mhNorm(mp.mh[o]); f(H[sd]); mp.mh[o]=H;});};
+  document.querySelectorAll('[data-mw]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-v]'); if(!b) return; mhEdit(g.dataset.mw,h=>{h.mode=b.dataset.v;});});
   document.querySelectorAll('[data-mts]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-t]'); if(!b) return; const o=g.dataset.mts;
     mpSet(mp=>{(mp.ts||(mp.ts={}))[o]=b.dataset.t==='1';});});
-  document.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>mpSet(mp=>{const h=mp.mh[b.dataset.mo]; if(h) h.v[b.dataset.hp]=Math.max(0,(Number(h.v[b.dataset.hp])||0)+(+b.dataset.d));}));
-  document.querySelectorAll('[data-mm]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-m]'); if(!b) return; const o=g.dataset.mm;
-    mpSet(mp=>{const h=mp.mh[o]; if(h){h.mode=b.dataset.m; if(!h.holes) h.holes=[];}});});
-  document.querySelectorAll('[data-mhh]').forEach(b=>b.onclick=()=>{const o=b.dataset.mhh, i=+b.dataset.hi;
-    mpSet(mp=>{const h=mp.mh[o]; if(!h) return; const hs=h.holes||[]; h.holes=hs.includes(i)?hs.filter(x=>x!==i):hs.concat([i]).sort((a,b)=>a-b);});});
+  document.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>mhEdit(b.dataset.mo,h=>{h.v[b.dataset.hp]=clampH((Number(h.v[b.dataset.hp])||0)+(+b.dataset.d));}));
+  document.querySelectorAll('[data-mhh]').forEach(b=>b.onclick=()=>{const i=+b.dataset.hi;
+    mhEdit(b.dataset.mhh,h=>{h.holes=h.holes.includes(i)?h.holes.filter(x=>x!==i):h.holes.concat([i]).sort((a,b)=>a-b);});});
   document.querySelectorAll('[data-lkadd]').forEach(b=>b.onclick=()=>mpSet(mp=>{const pid=b.dataset.lkadd, id=Math.max(3,...mp.ext,...Object.keys(mp.names).map(Number))+1;
     mp.ext.push(id); mp.names[id]=pName(curEv,pid); mp.xs[id]=Array(HOLES).fill(null); (mp.lk||(mp.lk={}))[id]=pid;}));
 }
@@ -1531,7 +1573,7 @@ function bind(){
       const f=g.dataset.half==='1'?'hcp2':'hcp', arr=R.setup[f].slice(); arr[+g.dataset.hcp]=b.dataset.hv;
       mutate(r=>r.setup[f]=arr.slice(),{setup:{[f]:arr}});});
     document.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{const f=b.dataset.half==='1'?'hcpPar2':'hcpPar', arr=clone(R.setup[f]), p=b.dataset.pp, k=+b.dataset.pk;
-      arr[k][p]=Math.max(0,(Number(arr[k][p])||0)+(+b.dataset.d)); mutate(r=>r.setup[f]=clone(arr),{setup:{[f]:arr}});});
+      arr[k][p]=clampH((Number(arr[k][p])||0)+(+b.dataset.d)); mutate(r=>r.setup[f]=clone(arr),{setup:{[f]:arr}});});
     if($('ordStart')) $('ordStart').onclick=()=>{ordPick=[];render();};
     if($('ordCancel')) $('ordCancel').onclick=()=>{ordPick=null;render();};
     if($('dispStart')) $('dispStart').onclick=()=>{dispPick=[];render();};
@@ -1564,7 +1606,7 @@ function bind(){
     $('next').onclick=()=>{const q=POS(L.cur); if(q<HOLES-1){L.cur=SEQ()[q+1];saveL();render();}};
     if($('par')) $('par').onclick=e=>{const b=e.target.closest('[data-par]'); if(b) mutate(r=>r.holes[i].par=+b.dataset.par,holePatch(i,{par:+b.dataset.par}));};
     $('players').onclick=e=>{const h=e.target.closest('[data-hk]');
-      if(h){const k=+h.dataset.hk, v=Math.max(0,(Number(H.h[k])||0)+(+h.dataset.d)); mutate(r=>r.holes[i].h[k]=v,holePatch(i,{h:{[k]:v}}));return;}
+      if(h){const k=+h.dataset.hk, v=clampH((Number(H.h[k])||0)+(+h.dataset.d)); mutate(r=>r.holes[i].h[k]=v,holePatch(i,{h:{[k]:v}}));return;}
       const b=e.target.closest('[data-k]'); if(!b) return; const k=+b.dataset.k,d=+b.dataset.d;
       const v=H.s[k]==null?H.par:Math.max(1,H.s[k]+d);
       if(L.link&&curEv){const pid=L.link.members&&L.link.members[k]; if(!pid) return; Shared.setScore(L.link.code,pid,i,v);}
