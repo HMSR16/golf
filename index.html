@@ -922,8 +922,9 @@ function vHole(){
   <section class="card" id="players">${players}</section>
   ${kan}
   ${PT()?`<section class="card mine"><div class="row" style="justify-content:space-between"><div><div class="label">パット数（${esc(N(R.setup.me))}・自分用）</div><div class="note">計算には入りません</div></div><div class="step" id="putt"><button data-pd="-1" aria-label="パットを1減らす">−</button><span class="val">${H.putt??'–'}</span><button data-pd="1" aria-label="パットを1増やす">＋</button></div></div></section>`:''}
-  ${LV&&H.par===3?`  <section class="card"><div class="label">ニアピン</div><div class="chips" id="np"><button class="chip" data-np="" aria-pressed="${H.np==null}">なし</button>${[0,1,2,3].map(k=>`<button class="chip" data-np="${k}" aria-pressed="${H.np===k}">${esc(N(k))}</button>`).join('')}</div>
+  ${LV?`${H.par===3?`  <section class="card"><div class="label">ニアピン</div><div class="chips" id="np"><button class="chip" data-np="" aria-pressed="${H.np==null}">なし</button>${[0,1,2,3].map(k=>`<button class="chip" data-np="${k}" aria-pressed="${H.np===k}">${esc(N(k))}</button>`).join('')}</div>
     ${H.np!=null?`<div class="npc"><div><div class="label">ニアピンの持ち越しポイント</div><div class="note">${esc(N(H.np))}のチームに入ります</div></div><div class="mini-step big"><button data-x="npc" data-d="-1" aria-label="ニアピンの持ち越しを減らす">−</button><b>${Number(H.npc)||0}</b><button data-x="npc" data-d="1" aria-label="ニアピンの持ち越しを増やす">＋</button></div></div>`:''}</section>
+  `:''}
   <section class="card"><div class="extra">
     <div><div class="label">持ち越しポイント</div><div class="mini-step big"><button data-x="carry" data-d="-1" aria-label="持ち越しを減らす">−</button><b>${Number(H.carry)||0}</b><button data-x="carry" data-d="1" aria-label="持ち越しを増やす">＋</button></div>${prevTie?`<div class="note">前のホールは同点でした</div>`:''}</div>
     <div><div class="label">倍率</div><div class="mini-step big"><button data-x="mult" data-d="-1" aria-label="倍率を下げる">−</button><b>×${Number(H.mult)||1}</b><button data-x="mult" data-d="1" aria-label="倍率を上げる">＋</button></div></div>
