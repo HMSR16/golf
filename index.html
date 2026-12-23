@@ -372,8 +372,8 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 function blankHole(){return {par:4,s:[null,null,null,null],h:[0,0,0,0],partner:null,np:null,carry:0,npc:0,mult:1,putt:null};}
 function blankHoles(){return Array.from({length:HOLES},blankHole);}
 function defaultSetup(){return {me:null,date:'',course:'',names:['Aさん','Bさん','Cさん','Dさん'],order:[0,1,2,3],orderSet:false,lvSeen:false,mpSeen:false,lvOn:false,mpOn:false,puttOn:false,startIn:false,dispOrder:[0,1,2,3],multMode:'score',mode:'rotate',fixedPartner:1,
-  hcp:['none','none','none','none'],hcpPar:[0,1,2,3].map(()=>({3:0,4:1,5:2})),split:false,
-  hcp2:['none','none','none','none'],hcpPar2:[0,1,2,3].map(()=>({3:0,4:1,5:2})),
+  hcp:['none','none','none','none'],hcpPar:[0,1,2,3].map(()=>({3:0,4:0,5:0})),split:false,
+  hcp2:['none','none','none','none'],hcpPar2:[0,1,2,3].map(()=>({3:0,4:0,5:0})),
   mp:defaultMp(),ppOn:false,ppSeen:false,pp:{opps:[],hc:{}}};}
 // マッチプレー：opps=対戦する同伴者, ext=場外の人のid(4〜), names/xs=場外の人の名前とスコア, mh=対戦ごとのハンデ
 function defaultMp(){return {opps:[],ext:[],names:{},xs:{},mh:{},ts:{},cap:true,lk:{}};}
