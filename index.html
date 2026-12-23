@@ -268,6 +268,7 @@ td .num{font-family:var(--font-num);font-size:21px;line-height:1.2}
 .sthead{display:flex;align-items:center;gap:8px}
 .mhside{display:grid;gap:6px;padding:8px 0;border-top:1px dashed var(--line)}
 .mhside .hname{font-weight:700}
+.mnp{display:grid;gap:4px;padding:6px 0 10px;border-bottom:1px dashed var(--line)}
 .tsrow{display:flex;align-items:center;gap:10px;margin-top:6px}
 .npc{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .extra{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -517,6 +518,9 @@ function mhNorm(h){if(!h) return {me:mhSide(),op:mhSide()}; if(h.me||h.op) retur
 const mhOf=o=>mhNorm(R.setup.mp.mh[o]);
 // つみ（対戦ごと）：ありなら、引き分けのホールの分を次に勝った人に足す
 const mpTs=o=>!!(R.setup.mp.ts&&R.setup.mp.ts[o]);
+// ニアピン（対戦ごと）：パー3だけの勝負。どちらも外した時は、次のパー3に持ち越す。npw[o][ホール]='me'|'op'|'none'
+const mpNp=o=>!!(R.setup.mp.npon&&R.setup.mp.npon[o]);
+const mpNpw=o=>(R.setup.mp.npw&&R.setup.mp.npw[o])||{};
 function mpHc(i,k,m){const H=mhOf(m.b), h=k===m.a?H.me:k===m.b?H.op:null; if(!h||h.mode==='none') return 0;
   if(h.mode==='holes') return h.holes.includes(i)?1:0;
   return Number(h.v[R.holes[i].par])||0;}
@@ -526,10 +530,12 @@ function mpNet(i,k,m){return netG(mpSc(i,k),R.holes[i].par,mpHc(i,k,m));} // 引
 function oppStartIn(o){if(!isExt(o)) return !!R.setup.startIn; const pid=R.setup.mp.lk&&R.setup.mp.lk[o];
   if(pid&&curEv){const g=groupOf(curEv,pid); return (g?grpStart(curEv,g):pStart(curEv,pid))==='in';} return !!R.setup.startIn;}
 // つみありで相手とスタートが違う時は、2人の結果がそろうようにホール番号の順（1→18）で数える
-function mpSeq(m){return mpTs(m.b)&&oppStartIn(m.b)!==!!R.setup.startIn?[...Array(HOLES).keys()]:SEQ();}
-function mpRun(m,upto){const seq=mpSeq(m), up2=upto==null?HOLES-1:seq.indexOf(upto); let up=0,dec=null,last=-1,pot=0; const w=[0,0,0], cells=Array(HOLES).fill(null), ts=mpTs(m.b);
+function mpSeq(m){return (mpTs(m.b)||mpNp(m.b))&&oppStartIn(m.b)!==!!R.setup.startIn?[...Array(HOLES).keys()]:SEQ();}
+function mpRun(m,upto){const seq=mpSeq(m), up2=upto==null?HOLES-1:seq.indexOf(upto); let up=0,dec=null,last=-1,pot=0,npPot=0; const w=[0,0,0], cells=Array(HOLES).fill(null), ts=mpTs(m.b), npOn=mpNp(m.b), npw=mpNpw(m.b), np={};
   for(let q=0;q<HOLES;q++){const i=seq[q], push=c=>{cells[i]=c;};
     if(q>up2){continue;}
+    if(npOn&&R.holes[i].par===3&&npw[i]){const v=npw[i]; // ニアピン：取った人に1ポイント＋持ち越し分
+      if(v==='none'){npPot++; np[i]={v,pot:npPot};} else {const g=1+npPot; up+=(v==='me'?1:-1)*g; npPot=0; np[i]={v,g};}}
     const na=mpNet(i,m.a,m), nb=mpNet(i,m.b,m);
     if(na==null||nb==null){continue;}
     const r=na<nb?1:nb<na?-1:0, after=!!dec; let gain=0;
@@ -538,13 +544,13 @@ function mpRun(m,upto){const seq=mpSeq(m), up2=upto==null?HOLES-1:seq.indexOf(up
     push({r,up,after,gain,pot});
   } // 勝ちが決まっても最後（18H）まで数える
   // 残りホール：2人ともまだスコアが入っていないホールの数
-  return {cells,up,dec,last,w,ts,pot,left:upto==null?cells.filter(c=>!c).length:Math.max(0,HOLES-1-up2)};}
+  return {cells,up,dec,last,w,ts,pot,np,npPot,pts:ts||npOn,left:upto==null?cells.filter(c=>!c).length:Math.max(0,HOLES-1-up2)};}
 // 何ホール勝ち越し／負け越しかを、最後まで表示する
 function mpStatus(x){const n=Math.abs(x.up), W=x.up>0;
   if(x.last<0) return 'まだスコアがありません';
   const rem=x.left!=null?x.left:HOLES-1-x.last, tail=rem>0?`（残り${rem}H）`:'';
   if(x.up===0) return (rem===0?'引き分け':'同点')+tail;
-  return `${n}${x.ts?'ポイント':'ホール'}${W?'勝ち越し':'負け越し'}${tail}`;}
+  return `${n}${x.pts?'ポイント':'ホール'}${W?'勝ち越し':'負け越し'}${tail}`;}
 const mpCol=x=>x.up>0?'var(--teamA)':x.up<0?'var(--teamB)':'var(--fg)';
 const mpTag=k=>(R.setup.me===k?'<span class="metag">自分</span>':'')+(isExt(k)?'<span class="ext">場外</span>':'');
 const mpVs=m=>`<b class="na">${esc(MN(m.a))}</b>${mpTag(m.a)} <span class="vs">vs</span> <b class="nb">${esc(MN(m.b))}</b>${mpTag(m.b)}`;
@@ -826,7 +832,8 @@ function mpSetupCard(s){const mp=s.mp;
         ${h.mode==='holes'?`<div class="hsel">${R.holes.map((Hh,i)=>`<button class="hs" data-mhh="${key}" data-hi="${i}" aria-pressed="${h.holes.includes(i)}">${i+1}<small>P${Hh.par}</small></button>`).join('')}</div>
           <div class="note"><b>${h.holes.length}打</b>（選んだ${h.holes.length}ホールで、1打ずつ引きます）。タップで選ぶ・もう一度タップで外す。</div>`
         :h.mode==='par'?`<div class="parh">${[3,4,5].map(p=>`<div class="mini-step"><span>パー${p}</span><button data-mo="${key}" data-hp="${p}" data-d="-1" aria-label="パー${p}のハンデを減らす">−</button><b>${fmtH(h.v[p])}</b><button data-mo="${key}" data-hp="${p}" data-d="1" aria-label="パー${p}のハンデを増やす">＋</button></div>`).join('')}</div>`:''}</div>`;}).join('')}
-      <div class="tsrow"><span class="label">つみ</span><div class="chips" data-mts="${o}"><button class="chip" data-t="1" aria-pressed="${mpTs(o)}">あり</button><button class="chip" data-t="0" aria-pressed="${!mpTs(o)}">なし</button></div></div></div>`;}).join('');
+      <div class="tsrow"><span class="label">つみ</span><div class="chips" data-mts="${o}"><button class="chip" data-t="1" aria-pressed="${mpTs(o)}">あり</button><button class="chip" data-t="0" aria-pressed="${!mpTs(o)}">なし</button></div></div>
+      <div class="tsrow"><span class="label">ニアピン</span><div class="chips" data-mnpon="${o}"><button class="chip" data-t="1" aria-pressed="${mpNp(o)}">あり</button><button class="chip" data-t="0" aria-pressed="${!mpNp(o)}">なし</button></div></div></div>`;}).join('');
   return `<section class="card">
     <div class="label">マッチプレー（自分 vs 相手・任意）</div>
     <div class="note">ラスベガスで入れたスコアを使って、自分と相手の1対1の勝ち負けも計算します。ハンデはラスベガスとは別です。</div>
@@ -842,15 +849,19 @@ function mpSetupCard(s){const mp=s.mp;
     ${ms.length?`<div class="label">ハンデ（対戦ごと・パー3・4・5ごとに引く打数）</div><div class="mlist">${hc}</div>
       ${ms.some(m=>{const H=mhOf(m.b); return H.me.mode!=='none'||H.op.mode!=='none';})?`      <div class="note">数字は引く打数、「+」付きは足す打数（プラスハンデ）。0からさらに−を押すと+になります。例：自分 パー4に1 → スコア5はネット4。相手 パー4に+1 → スコア4は5。ハンデを引いてもパーより良くはなりません。バーディーは実際の打数で決めます。ほかの対戦には影響しません。</div>`:''}
       <div class="note">勝ちが決まっても18Hまで数えて、最後に何ホール勝ち越し／負け越しかを表示します。</div>
+      <div class="note">ニアピン「あり」：パー3だけの勝負で、取った人に1ポイント。どちらもグリーンを外した時は、次のパー3に持ち越します。パー3のスコア画面で選びます。表示は「ポイント」になります。</div>
       <div class="note">つみ「あり」：引き分けのホールを次に持ち越し、次に勝った人に足します。例：1H・2Hが引き分けで3Hに勝つと3ポイント。表示は「ポイント」になります。OUT・INでスタートが違う相手とは、2人の結果がそろうようにホール番号の順（1→18）で数えます。</div>`:''}
   </section>`;}
-function mpHoleCard(i){const ms=mpMatches().filter(m=>!isExt(m.b)); if(!ms.length) return '';
+function mpHoleCard(i){const p3=R.holes[i].par===3, ms=mpMatches().filter(m=>!isExt(m.b)||(p3&&mpNp(m.b))); if(!ms.length) return '';
   let anyH=false;
   const rows=ms.map(m=>{const x=mpRun(m,i), c=x.cells[i];
     const sv=k=>{const g=mpSc(i,k); if(g==null) return '–'; const n=mpNet(i,k,m); if(n!==g){anyH=true;return `${g}<span class="note">(${n})</span>`;} return String(g);};
     const hw=!c?'2人のスコアを入れると計算します':c.after?'決着済み（このホールは数えません）':x.ts?(c.r>0?`このホールは自分の勝ち（+${c.gain}ポイント）`:c.r<0?`このホールは自分の負け（−${c.gain}ポイント）`:`このホールは引き分け（つみ${c.pot}・次に勝つと${c.pot+1}ポイント）`)
       :c.r>0?'このホールは自分の勝ち':c.r<0?'このホールは自分の負け':'このホールは引き分け';
-    return `<div class="mrow"><div><div>自分 ${sv(m.a)} <span class="vs">vs</span> ${sv(m.b)} <b class="nb">${esc(MN(m.b))}</b></div><div class="note">${esc(hw)}</div></div><div class="mstat" style="color:${mpCol(x)}">${esc(mpStatus(x))}</div></div>`;}).join('');
+    const npRow=p3&&mpNp(m.b)?(()=>{const v=mpNpw(m.b)[i], inf=x.np[i];
+      const t=!v?'ニアピンを選んでください':v==='none'?`どちらも外した（次のパー3は${(inf&&inf.pot||1)+1}ポイント）`:`ニアピン ${v==='me'?'自分':esc(MN(m.b))} ${v==='me'?'+':'−'}${inf?inf.g:1}ポイント`;
+      return `<div class="mnp"><span class="label">ニアピン</span><div class="chips" data-mnp="${m.b}">${[['me','自分'],['op',esc(MN(m.b))],['none','どちらも外した']].map(([k,l])=>`<button class="chip" data-v="${k}" aria-pressed="${v===k}">${l}</button>`).join('')}</div><div class="note">${t}</div></div>`;})():'';
+    return `<div class="mrow"><div><div>自分 ${sv(m.a)} <span class="vs">vs</span> ${sv(m.b)} <b class="nb">${esc(MN(m.b))}</b></div><div class="note">${esc(hw)}</div></div><div class="mstat" style="color:${mpCol(x)}">${esc(mpStatus(x))}</div></div>${npRow}`;}).join('');
   return `<section class="card"><div class="label">マッチプレー（同伴者・${i+1}Hまで）</div><div class="mlist">${rows}</div>${anyH?'<div class="note">（ ）内はマッチプレーのハンデを引いたスコアです。</div>':''}</section>`;}
 function vHole(){
   const i=L.cur, H=R.holes[i], t=teams(i), r=compute(i);
@@ -1107,7 +1118,8 @@ function mProject(R0,mem,ev){const me=mem[0], s=R0.setup, out={}; if(!ev||!me) r
   ev.players.forEach(p=>{const q=p.id; if(q===me) return; const o=oppIdFor(R0,mem,q), key=mKey(me,q);
     if(o==null){out[key]={mp:{on:false},pp:{on:false}}; return;}
     const inMp=o<4?s.mp.opps.includes(o):!(s.mp.xoff||{})[o], H=mhOf(o), P=ppHcOf(o);
-    out[key]={mp:{on:!!inMp,ts:!!(s.mp.ts&&s.mp.ts[o]),h:{[me]:H.me,[q]:H.op}},pp:{on:!!(s.pp&&(s.pp.opps||[]).includes(o)),h:{[me]:P.me,[q]:P.op}}};});
+    const nw={}; Object.entries(mpNpw(o)).forEach(([i,v])=>{nw[i]=v==='me'?me:v==='op'?q:'none';});
+    out[key]={mp:{on:!!inMp,ts:!!(s.mp.ts&&s.mp.ts[o]),np:mpNp(o),npw:nw,h:{[me]:H.me,[q]:H.op}},pp:{on:!!(s.pp&&(s.pp.opps||[]).includes(o)),h:{[me]:P.me,[q]:P.op}}};});
   } finally{R=save;}
   return out;}
 function mApply(R0,ms,mem,ev){const me=mem[0], s=R0.setup; if(!ms||!me) return;
@@ -1119,6 +1131,8 @@ function mApply(R0,ms,mem,ev){const me=mem[0], s=R0.setup; if(!ms||!me) return;
       const mp=s.mp; o=Math.max(3,...mp.ext,...Object.keys(mp.names).map(Number))+1; mp.ext.push(o); mp.names[o]=pName(ev,q); mp.xs[o]=Array(HOLES).fill(null); (mp.lk||(mp.lk={}))[o]=q;}
     if(d.mp){ if(d.mp.on!==undefined){ if(o<4){const has=s.mp.opps.includes(o); if(mpOn&&!has) s.mp.opps.push(o); if(!mpOn&&has) s.mp.opps=s.mp.opps.filter(x=>x!==o);} else (s.mp.xoff||(s.mp.xoff={}))[o]=!mpOn; }
       if(d.mp.ts!==undefined) (s.mp.ts||(s.mp.ts={}))[o]=!!d.mp.ts;
+      if(d.mp.np!==undefined) (s.mp.npon||(s.mp.npon={}))[o]=!!d.mp.np;
+      if(d.mp.npw){const W=(s.mp.npw||(s.mp.npw={})), w=(W[o]={}); Object.entries(d.mp.npw).forEach(([i,v])=>{if(v==null) return; w[i]=v==='none'?'none':v===me?'me':v===q?'op':null; if(w[i]==null) delete w[i];});}
       if(d.mp.h){const cur=mhNorm(s.mp.mh[o]); s.mp.mh[o]={me:d.mp.h[me]?mhSide(d.mp.h[me]):cur.me, op:d.mp.h[q]?mhSide(d.mp.h[q]):cur.op};}
       if(mpOn&&!mk[key+'m']){mk[key+'m']=1; s.mpOn=true;} }
     if(d.pp){ if(!s.pp) s.pp={opps:[],hc:{}}; if(!s.pp.hc) s.pp.hc={};
@@ -1497,6 +1511,7 @@ function vHelp(){
   ${sec('5. マッチプレー・ピンポンパン',`
     <p>自分と相手の1対1で、ホールごとに勝ち負けを数えます。勝ちが決まっても18Hまで数えます。</p>
     <p class="ex"><b>例</b>　自分が10ホール勝ち、相手が6ホール勝ち、2ホール引き分け → <b>4ホール勝ち越し</b></p>
+    <p><b>ニアピン</b>：設定で「あり」にすると、パー3でニアピンを取った人に1ポイント。どちらも外した時は次のパー3に持ち越し（例：3番で外し、7番で取ると2ポイント）。</p>
     <p><b>つみ</b>：設定で「あり」にすると、引き分けのホールを次に持ち越し、次に勝った人に足します（1H・2Hが引き分けで3Hに勝つと3ポイント）。</p>
     <p><b>ピンポンパン</b>：前半（ピン）・後半（ポン）・合計（パン）の打数を相手と比べ、勝ちは+1、負けは−1。全勝で3ポイント。ハンデは自分と相手それぞれに前半・後半ごとに入れます（+付きは足す）。</p>
     <p><b>共有</b>：IDで参加している人どうしなら、マッチプレーとピンポンパンの対戦・ハンデ・つみは、相手のスマホにも自動で出ます。</p>
@@ -1521,6 +1536,8 @@ function vHelp(){
 function mpSet(f){const mp=clone(R.setup.mp); f(mp); mutate(r=>r.setup.mp=clone(mp),{setup:{mp}});}
 function ppSet(f){const pp=clone(R.setup.pp||{opps:[],hc:{}}); if(!pp.hc) pp.hc={}; f(pp); mutate(r=>r.setup.pp=clone(pp),{setup:{pp}});}
 function bindPP(){
+  document.querySelectorAll('[data-mnp]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-v]'); if(!b) return; const o=g.dataset.mnp, i=L.cur, v=b.dataset.v;
+    mpSet(mp=>{const W=(mp.npw||(mp.npw={})), w=W[o]||(W[o]={}); if(w[i]===v) delete w[i]; else w[i]=v;});});
   document.querySelectorAll('[data-ppo]').forEach(b=>b.onclick=()=>{const o=+b.dataset.ppo; ppSet(pp=>{pp.opps=pp.opps.includes(o)?pp.opps.filter(x=>x!==o):pp.opps.concat([o]);});});
   document.querySelectorAll('[data-pph]').forEach(b=>b.onclick=()=>{const [o,sd,hf]=b.dataset.pph.split('|'); ppSet(pp=>{const H=ppNorm(pp.hc[o]); H[sd][hf]=clampH(H[sd][hf]+(+b.dataset.d)); pp.hc[o]=H;});});}
 function bindMp(){const $=id=>document.getElementById(id);
@@ -1538,6 +1555,8 @@ function bindMp(){const $=id=>document.getElementById(id);
     mpSet(mp=>{const a=mp.xs[k]||(mp.xs[k]=Array(HOLES).fill(null)); a[i]=g==null?par:Math.max(1,g+(+b.dataset.d));});});
   const mhEdit=(key,f)=>{const [o,sd]=key.split('|'); mpSet(mp=>{const H=mhNorm(mp.mh[o]); f(H[sd]); mp.mh[o]=H;});};
   document.querySelectorAll('[data-mw]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-v]'); if(!b) return; mhEdit(g.dataset.mw,h=>{h.mode=b.dataset.v;});});
+  document.querySelectorAll('[data-mnpon]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-t]'); if(!b) return; const o=g.dataset.mnpon;
+    mpSet(mp=>{(mp.npon||(mp.npon={}))[o]=b.dataset.t==='1';});});
   document.querySelectorAll('[data-mts]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-t]'); if(!b) return; const o=g.dataset.mts;
     mpSet(mp=>{(mp.ts||(mp.ts={}))[o]=b.dataset.t==='1';});});
   document.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>mhEdit(b.dataset.mo,h=>{h.v[b.dataset.hp]=clampH((Number(h.v[b.dataset.hp])||0)+(+b.dataset.d));}));
