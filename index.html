@@ -1135,7 +1135,7 @@ function evHead(ev){return `<div class="evhead"><b>${esc(evTitle(ev))}</b><span 
 const loadingCard=t=>`<section class="card"><div class="note">${t||'読み込み中…'}</div></section>`;
 
 /* ---------- 主催者 ---------- */
-function orgDraft(){if(!L.org) L.org={date:'',name:'',course:'',pars:Array(HOLES).fill(4),names:''}; return L.org;}
+function orgDraft(){if(L.org&&!L.org.date) L.org.date=today(); if(!L.org) L.org={date:today(),name:'',course:'',pars:Array(HOLES).fill(4),names:''}; return L.org;}
 function orgNames(){return orgPlayers().map(p=>p.name);}
 // OUTスタートとINスタートの人（INの人には start:'in' を付ける）
 function orgPlayers(){const o=orgDraft(), cl=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean);
