@@ -307,6 +307,11 @@ table.mc0 :is(td,th):nth-child(2),table.mc1 :is(td,th):nth-child(3),table.mc2 :i
 .mbig{font-family:var(--font-num);font-size:26px;font-weight:700;line-height:1.1}
 .mgrid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px}
 .mc{border-radius:6px;text-align:center;padding:2px 0;background:var(--bg);border:1px solid var(--line);font-size:10.5px;line-height:1.15;color:var(--muted);font-variant-numeric:tabular-nums}
+.mc{position:relative}
+.npm{position:absolute;top:1px;right:2px;font-style:normal;font-size:9px;font-weight:800;color:var(--muted)}
+.npm.a{color:var(--teamA)} .npm.b{color:var(--teamB)}
+.mbreak{display:grid;gap:3px;margin:4px 0 8px;font-size:14px}
+.mbreak span{display:inline-block;min-width:4.5em;color:var(--muted);font-weight:700}
 .mc b{display:block;font-family:var(--font-num);font-size:16px;color:var(--fg)}
 .mc.a{background:var(--teamA-soft);border-color:var(--teamA)} .mc.b{background:var(--teamB-soft);border-color:var(--teamB)}
 .mc.off{opacity:.4}
@@ -531,20 +536,20 @@ function oppStartIn(o){if(!isExt(o)) return !!R.setup.startIn; const pid=R.setup
   if(pid&&curEv){const g=groupOf(curEv,pid); return (g?grpStart(curEv,g):pStart(curEv,pid))==='in';} return !!R.setup.startIn;}
 // つみありで相手とスタートが違う時は、2人の結果がそろうようにホール番号の順（1→18）で数える
 function mpSeq(m){return (mpTs(m.b)||mpNp(m.b))&&oppStartIn(m.b)!==!!R.setup.startIn?[...Array(HOLES).keys()]:SEQ();}
-function mpRun(m,upto){const seq=mpSeq(m), up2=upto==null?HOLES-1:seq.indexOf(upto); let up=0,dec=null,last=-1,pot=0,npPot=0; const w=[0,0,0], cells=Array(HOLES).fill(null), ts=mpTs(m.b), npOn=mpNp(m.b), npw=mpNpw(m.b), np={};
+function mpRun(m,upto){const seq=mpSeq(m), up2=upto==null?HOLES-1:seq.indexOf(upto); let up=0,dec=null,last=-1,pot=0,npPot=0,hUp=0,nUp=0; const npCnt=[0,0], npLog=[]; const w=[0,0,0], cells=Array(HOLES).fill(null), ts=mpTs(m.b), npOn=mpNp(m.b), npw=mpNpw(m.b), np={};
   for(let q=0;q<HOLES;q++){const i=seq[q], push=c=>{cells[i]=c;};
     if(q>up2){continue;}
     if(npOn&&R.holes[i].par===3&&npw[i]){const v=npw[i]; // ニアピン：取った人に1ポイント＋持ち越し分
-      if(v==='none'){npPot++; np[i]={v,pot:npPot};} else {const g=1+npPot; up+=(v==='me'?1:-1)*g; npPot=0; np[i]={v,g};}}
+      if(v==='none'){npPot++; np[i]={v,pot:npPot}; npLog.push({i,v});} else {const g=1+npPot, d=(v==='me'?1:-1)*g; up+=d; nUp+=d; npCnt[v==='me'?0:1]++; npPot=0; np[i]={v,g}; npLog.push({i,v,g});}}
     const na=mpNet(i,m.a,m), nb=mpNet(i,m.b,m);
     if(na==null||nb==null){continue;}
     const r=na<nb?1:nb<na?-1:0, after=!!dec; let gain=0;
-    if(!after){ if(ts){ if(r===0) pot++; else {gain=1+pot; up+=r*gain; pot=0;} } else {gain=r?1:0; up+=r;}
+    if(!after){ if(ts){ if(r===0) pot++; else {gain=1+pot; up+=r*gain; hUp+=r*gain; pot=0;} } else {gain=r?1:0; up+=r; hUp+=r;}
       last=q; w[r===1?0:r===-1?1:2]++;}
     push({r,up,after,gain,pot});
   } // 勝ちが決まっても最後（18H）まで数える
   // 残りホール：2人ともまだスコアが入っていないホールの数
-  return {cells,up,dec,last,w,ts,pot,np,npPot,pts:ts||npOn,left:upto==null?cells.filter(c=>!c).length:Math.max(0,HOLES-1-up2)};}
+  return {cells,up,dec,last,w,ts,pot,np,npPot,hUp,nUp,npCnt,npLog,npOn,pts:ts||npOn,left:upto==null?cells.filter(c=>!c).length:Math.max(0,HOLES-1-up2)};}
 // 何ホール勝ち越し／負け越しかを、最後まで表示する
 function mpStatus(x){const n=Math.abs(x.up), W=x.up>0;
   if(x.last<0) return 'まだスコアがありません';
@@ -558,8 +563,12 @@ function mpSummary(clickable){const ms=mpMatches(); if(!ms.length) return '';
   return `<div class="mlist">${ms.map(m=>{const x=mpRun(m);
     return `<div class="mblock"><div class="mhead"><span>${mpVs(m)}</span><span class="note">自分 ${x.w[0]}勝・${esc(MN(m.b))} ${x.w[1]}勝・分け${x.w[2]}</span></div>
       <div class="mbig" style="color:${mpCol(x)}">${esc(mpStatus(x))}</div>
-      <div class="mgrid">${x.cells.map((c,i)=>`<div class="mc ${!c?'':c.after?'off':c.r>0?'a':c.r<0?'b':''} ${clickable&&i===L.cur?'cur':''}" ${clickable?`data-go="${i}"`:''}>${i+1}<b>${!c?'·':c.after?'–':c.up===0?'AS':Math.abs(c.up)}</b></div>`).join('')}</div></div>`;}).join('')}</div>
-    <div class="note">マスの色＝そのホールに勝った人（<span class="na">青</span>は自分、<span class="nb">赤</span>は相手、白は引き分け）。数字＝その時点で何ホール（つみありは何ポイント）リードしているか。AS＝同点。</div>`;}
+      ${x.npOn?(()=>{const sg=v=>v>0?'+'+v:v<0?'−'+(-v):'±0', nm=esc(MN(m.b));
+        return `<div class="mbreak"><div><span>ホール</span>自分 ${x.w[0]}勝・${nm} ${x.w[1]}勝・分け${x.w[2]}${x.ts?'（つみ込み）':''} → <b>${sg(x.hUp)}</b></div>
+          <div><span>ニアピン</span>自分 ${x.npCnt[0]}回・${nm} ${x.npCnt[1]}回 → <b>${sg(x.nUp)}</b></div>
+          ${x.npLog.length?`<div class="note">（${x.npLog.map(e=>`${e.i+1}番：${e.v==='none'?'どちらも外した':`${e.v==='me'?'自分':nm} ${e.v==='me'?'+':'−'}${e.g}`}`).join('、')}${x.npPot?`、持ち越し${x.npPot}`:''}）</div>`:''}</div>`;})():''}
+      <div class="mgrid">${x.cells.map((c,i)=>{const n=x.np[i]; return `<div class="mc ${!c?'':c.after?'off':c.r>0?'a':c.r<0?'b':''} ${clickable&&i===L.cur?'cur':''}" ${clickable?`data-go="${i}"`:''}>${i+1}${n?`<i class="npm ${n.v==='me'?'a':n.v==='op'?'b':''}">${n.v==='none'?'外':'N'}</i>`:''}<b>${!c?'·':c.after?'–':c.up===0?'AS':Math.abs(c.up)}</b></div>`;}).join('')}</div></div>`;}).join('')}</div>
+    <div class="note">マスの色＝そのホールに勝った人（<span class="na">青</span>は自分、<span class="nb">赤</span>は相手、白は引き分け）。数字＝その時点で何ホール（つみ・ニアピンありは何ポイント）リードしているか。AS＝同点。${ms.some(m=>mpNp(m.b))?'N＝ニアピン（青は自分・赤は相手）、外＝どちらも外した。':''}</div>`;}
 function mpText(){return mpMatches().map(m=>`マッチ 自分 vs ${MN(m.b)}：${mpStatus(mpRun(m))}`).concat(ppText());}
 
 /* ---------- ピンポンパン（前半＝ピン・後半＝ポン・合計＝パン、それぞれ1ポイント） ---------- */
