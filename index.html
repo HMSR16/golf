@@ -609,7 +609,7 @@ function ppSetupCard(s){
     <div class="note">前半（ピン）・後半（ポン）・合計（パン）の3つで勝ち負けを決めます。全勝で3ポイント。</div>
     <div class="label">対戦相手</div>
     <div class="chips">${cand.map(k=>`<button class="chip" data-ppo="${k}" aria-pressed="${(pp.opps||[]).includes(k)}">${esc(MN(k))}</button>`).join('')}</div>
-    <div class="note">何人でも選べます。場外の人は、マッチプレーの設定で追加した人から選べます。</div>
+    <div class="note">何人でも選べます。場外・別の組の人は、下の「場外の人」で追加すると選べます。</div>
     ${ms.length?`<div class="label">ハンデ（対戦ごと・前半と後半に引く打数）</div><div class="mlist">${hc}</div>
       <div class="note">数字は引く打数、「+」付きは足す打数。例：自分 前半2・後半1 → 前半の合計から2打、後半から1打、合計から3打引く。相手 前半+1 → 相手の前半の合計に1打足す。</div>`:''}
   </section>`;}
@@ -822,17 +822,28 @@ function vSetup(){
   ${mpOpen?onOff('mp',s.mpOn)+(s.mpOn?mpSetupCard(s):''):''}
   <button class="btn ${s.ppSeen?'ghost':'ordbtn'} secbtn" id="ppToggle" aria-expanded="${ppOpen}">ピンポンパン<span>${ppOpen?'閉じる ▲':(s.ppOn?'する':'しない')+'・設定 ▼'}</span></button>
   ${ppOpen?onOff('pp',s.ppOn)+(s.ppOn?ppSetupCard(s):''):''}
+  ${(mpOpen&&s.mpOn)||(ppOpen&&s.ppOn)?extCard(s):''}
   <button class="btn" id="go">スコア入力へ</button>
   <div id="roundArea">${roundCard()}</div>`;
 }
-function mpSetupCard(s){const mp=s.mp;
-  if(s.me==null) return `<section class="card"><div class="label">マッチプレー（1対1・任意）</div>
-    <div class="note">上の「自分はどの人？」で自分を選ぶと、自分 vs 相手のマッチプレーを設定できます。</div></section>`;
-  const ms=mpMatches(), comp=[0,1,2,3].filter(k=>k!==s.me);
+// 場外の人（マッチプレー・ピンポンパン共通）：名前とスコア、同じイベントの人はスコアが自動で入る
+function extCard(s){const mp=s.mp; if(s.me==null) return '';
   const ext=mp.ext.map(id=>{const cnt=R.holes.filter((_,i)=>mpSc(i,id)!=null).length;
     if(extDel===id) return `<div class="confirm"><div><b>${esc(MN(id))}</b> を外しますか？ 入力したスコアと、この人との対戦も消えます。元に戻せません。</div><div class="row"><button class="btn danger" id="extDelYes">外す</button><button class="btn ghost" id="extDelNo">やめる</button></div></div>`;
     return `<div class="extrow"><input type="text" id="ename${id}" value="${esc(MN(id))}" aria-label="場外の相手の名前">${mp.lk&&mp.lk[id]?`<span class="chip">自動 ${cnt}/18</span>`:`<button class="chip" data-eopen="${id}" aria-pressed="${extOpen===id}">スコア ${cnt}/18</button>`}<button class="chip" data-edel="${id}">外す</button></div>
       ${extOpen===id?`<div class="bulk">${R.holes.map((H,i)=>`<div class="mini-step"><span class="hn">${i+1}H<small>P${H.par}</small></span><span class="row" style="gap:4px"><button data-bk="${id}" data-bi="${i}" data-d="-1" aria-label="${i+1}H 1打減らす">−</button><b>${mpSc(i,id)??'–'}</b><button data-bk="${id}" data-bi="${i}" data-d="1" aria-label="${i+1}H 1打増やす">＋</button></span></div>`).join('')}</div><div class="note">−＋の初回タップでパーが入ります。</div>`:''}`;}).join('');
+  return `<section class="card"><div class="label">場外の人（マッチプレー・ピンポンパン共通）</div>
+    ${ext||'<div class="note">同じ日・同じコースを別の組で回る人と対戦できます。スコアは上がってからまとめて入れればOKです。</div>'}
+    ${L.link&&curEv?(()=>{const G=curEv.groups[L.link.gid], used=Object.values(mp.lk||{}), cand=curEv.players.filter(p=>!G.members.includes(p.id)&&!used.includes(p.id));
+      return cand.length?`<div class="label">同じイベントの参加者から選ぶ（スコアは自動で入ります）</div><div class="chips">${cand.map(p=>`<button class="chip" data-lkadd="${p.id}">${esc(p.name)}</button>`).join('')}</div>`:'';})():''}
+    <button class="btn ghost" id="extAdd">場外の相手を追加（手入力）</button>
+    ${mp.ext.length?'<div class="note">パーは「スコア」画面で入れたものを使います。</div>':''}
+    <div class="note">追加した人は、${s.mpOn?'マッチプレー':'ピンポンパン'}の対戦相手に入ります。${s.mpOn&&s.ppOn?'ピンポンパンでも対戦する時は、ピンポンパンの対戦相手で選んでください。':''}</div></section>`;}
+function mpSetupCard(s){const mp=s.mp;
+  if(s.me==null) return `<section class="card"><div class="label">マッチプレー（1対1・任意）</div>
+    <div class="note">上の「自分はどの人？」で自分を選ぶと、自分 vs 相手のマッチプレーを設定できます。</div></section>`;
+  const ms=mpMatches(), comp=[0,1,2,3].filter(k=>k!==s.me);
+
   const hc=ms.map(m=>{const H=mhOf(m.b), o=m.b;
     return `<div class="hbox"><div><b>${mpVs(m)}</b></div>
       ${[['me',`${esc(MN(m.a))}（自分）`],['op',esc(MN(o))]].map(([sd,l])=>{const h=H[sd], key=`${o}|${sd}`;
@@ -847,14 +858,10 @@ function mpSetupCard(s){const mp=s.mp;
     <div class="label">マッチプレー（自分 vs 相手・任意）</div>
     <div class="note">ラスベガスで入れたスコアを使って、自分と相手の1対1の勝ち負けも計算します。ハンデはラスベガスとは別です。</div>
     <div class="label">対戦相手（同伴者）</div>
-    <div class="chips" id="oppSel">${comp.map(k=>`<button class="chip" data-o="${k}" aria-pressed="${mp.opps.includes(k)}">${esc(N(k))}</button>`).join('')}</div>
+    <div class="chips" id="oppSel">${comp.map(k=>`<button class="chip" data-o="${k}" aria-pressed="${mp.opps.includes(k)}">${esc(N(k))}</button>`).join('')}${mp.ext.map(k=>`<button class="chip" data-o="${k}" aria-pressed="${!(mp.xoff||{})[k]}">${esc(MN(k))}<small>（場外）</small></button>`).join('')}</div>
     <div class="note">タップした人と対戦します。何人でも選べます。もう一度タップすると対戦から外れます（スコアは消えません）。</div>
-    <div class="label">対戦相手（場外・別の組の人）</div>
-    ${ext||'<div class="note">同じ日・同じコースを別の組で回る人と対戦できます。スコアは上がってからまとめて入れればOKです。</div>'}
-    ${L.link&&curEv?(()=>{const G=curEv.groups[L.link.gid], used=Object.values(mp.lk||{}), cand=curEv.players.filter(p=>!G.members.includes(p.id)&&!used.includes(p.id));
-      return cand.length?`<div class="label">同じイベントの参加者から選ぶ（スコアは自動で入ります）</div><div class="chips">${cand.map(p=>`<button class="chip" data-lkadd="${p.id}">${esc(p.name)}</button>`).join('')}</div>`:'';})():''}
-    <button class="btn ghost" id="extAdd">場外の相手を追加（手入力）</button>
-    ${mp.ext.length?'<div class="note">場外の人は追加すると自動で対戦になります。パーは「スコア」画面で入れたものを使います。</div>':''}
+    <div class="note">場外・別の組の人は、下の「場外の人」で追加すると、ここに出ます。</div>
+
     ${ms.length?`<div class="label">ハンデ（対戦ごと・パー3・4・5ごとに引く打数）</div><div class="mlist">${hc}</div>
       ${ms.some(m=>{const H=mhOf(m.b); return H.me.mode!=='none'||H.op.mode!=='none';})?`      <div class="note">数字は引く打数、「+」付きは足す打数（プラスハンデ）。0からさらに−を押すと+になります。例：自分 パー4に1 → スコア5はネット4。相手 パー4に+1 → スコア4は5。ハンデを引いてもパーより良くはなりません。バーディーは実際の打数で決めます。ほかの対戦には影響しません。</div>`:''}
       <div class="note">勝ちが決まっても18Hまで数えて、最後に何ホール勝ち越し／負け越しかを表示します。</div>
@@ -1138,7 +1145,7 @@ function mApply(R0,ms,mem,ev){const me=mem[0], s=R0.setup; if(!ms||!me) return;
     if(!ev.players.some(p=>p.id===q)) return;
     const mpOn=!!(d.mp&&d.mp.on), ppOn=!!(d.pp&&d.pp.on); let o=oppIdFor(R0,mem,q);
     if(o==null){ if(!mpOn&&!ppOn) return; // 別の組の人：場外の相手として追加（スコアは共有から自動で入る）
-      const mp=s.mp; o=Math.max(3,...mp.ext,...Object.keys(mp.names).map(Number))+1; mp.ext.push(o); mp.names[o]=pName(ev,q); mp.xs[o]=Array(HOLES).fill(null); (mp.lk||(mp.lk={}))[o]=q;}
+      const mp=s.mp; o=Math.max(3,...mp.ext,...Object.keys(mp.names).map(Number))+1; mp.ext.push(o); mp.names[o]=pName(ev,q); mp.xs[o]=Array(HOLES).fill(null); (mp.lk||(mp.lk={}))[o]=q; (mp.xoff||(mp.xoff={}))[o]=!mpOn;}
     if(d.mp){ if(d.mp.on!==undefined){ if(o<4){const has=s.mp.opps.includes(o); if(mpOn&&!has) s.mp.opps.push(o); if(!mpOn&&has) s.mp.opps=s.mp.opps.filter(x=>x!==o);} else (s.mp.xoff||(s.mp.xoff={}))[o]=!mpOn; }
       if(d.mp.ts!==undefined) (s.mp.ts||(s.mp.ts={}))[o]=!!d.mp.ts;
       if(d.mp.np!==undefined) (s.mp.npon||(s.mp.npon={}))[o]=!!d.mp.np;
@@ -1523,7 +1530,7 @@ function vHelp(){
     <p class="ex"><b>例</b>　自分が10ホール勝ち、相手が6ホール勝ち、2ホール引き分け → <b>4ホール勝ち越し</b></p>
     <p><b>ニアピン</b>：設定で「あり」にすると、パー3でニアピンを取った人に1ポイント。どちらも外した時は次のパー3に持ち越し（例：3番で外し、7番で取ると2ポイント）。</p>
     <p><b>つみ</b>：設定で「あり」にすると、引き分けのホールを次に持ち越し、次に勝った人に足します（1H・2Hが引き分けで3Hに勝つと3ポイント）。</p>
-    <p><b>ピンポンパン</b>：前半（ピン）・後半（ポン）・合計（パン）の打数を相手と比べ、勝ちは+1、負けは−1。全勝で3ポイント。ハンデは自分と相手それぞれに前半・後半ごとに入れます（+付きは足す）。</p>
+    <p><b>ピンポンパン</b>：前半（ピン）・後半（ポン）・合計（パン）の打数を相手と比べ、勝ちは+1、負けは−1。全勝で3ポイント。マッチプレーをしなくても使えます。ハンデは自分と相手それぞれに前半・後半ごとに入れます（+付きは足す）。</p>
     <p><b>共有</b>：IDで参加している人どうしなら、マッチプレーとピンポンパンの対戦・ハンデ・つみは、相手のスマホにも自動で出ます。</p>
     <p>途中は「2ホール勝ち越し（残り5H）」のように出ます。マスの数字は、その時点で何ホールリードしているか（同点はAS）。</p>`)}
   ${sec('6. 登録と履歴',`
@@ -1543,6 +1550,11 @@ function vHelp(){
     </dl>`)}
   </section>`;}
 
+// 追加した場外の人を、マッチプレーをしていればマッチプレーの相手に、していなければピンポンパンの相手にする
+function extAdd(fill){const mp=clone(R.setup.mp), pp=clone(R.setup.pp||{opps:[],hc:{}}), id=Math.max(3,...mp.ext,...Object.keys(mp.names).map(Number))+1;
+  mp.ext.push(id); mp.xs[id]=Array(HOLES).fill(null); fill(mp,id); (mp.xoff||(mp.xoff={}))[id]=!R.setup.mpOn;
+  if(!R.setup.mpOn&&R.setup.ppOn&&!pp.opps.includes(id)) pp.opps.push(id);
+  mutate(r=>{r.setup.mp=clone(mp); r.setup.pp=clone(pp);},{setup:{mp,pp}});}
 function mpSet(f){const mp=clone(R.setup.mp); f(mp); mutate(r=>r.setup.mp=clone(mp),{setup:{mp}});}
 function ppSet(f){const pp=clone(R.setup.pp||{opps:[],hc:{}}); if(!pp.hc) pp.hc={}; f(pp); mutate(r=>r.setup.pp=clone(pp),{setup:{pp}});}
 function bindPP(){
@@ -1552,15 +1564,15 @@ function bindPP(){
   document.querySelectorAll('[data-pph]').forEach(b=>b.onclick=()=>{const [o,sd,hf]=b.dataset.pph.split('|'); ppSet(pp=>{const H=ppNorm(pp.hc[o]); H[sd][hf]=clampH(H[sd][hf]+(+b.dataset.d)); pp.hc[o]=H;});});}
 function bindMp(){const $=id=>document.getElementById(id);
   if($('oppSel')) $('oppSel').onclick=e=>{const b=e.target.closest('[data-o]'); if(!b) return; const k=+b.dataset.o;
-    mpSet(mp=>mp.opps=mp.opps.includes(k)?mp.opps.filter(x=>x!==k):mp.opps.concat([k]).sort());};
-  if($('extAdd')) $('extAdd').onclick=()=>mpSet(mp=>{const id=Math.max(3,...mp.ext,...Object.keys(mp.names).map(Number))+1;
-    mp.ext.push(id); mp.names[id]='場外'+mp.ext.length; mp.xs[id]=Array(HOLES).fill(null); extOpen=null;});
+    mpSet(mp=>{if(k>=4){const x=(mp.xoff||(mp.xoff={})); x[k]=!x[k];} else mp.opps=mp.opps.includes(k)?mp.opps.filter(x=>x!==k):mp.opps.concat([k]).sort();});};
+  if($('extAdd')) $('extAdd').onclick=()=>{extOpen=null; extAdd((mp,id)=>{mp.names[id]='場外'+mp.ext.length;});};
   R.setup.mp.ext.forEach(id=>{const el=$('ename'+id); if(el) el.onchange=e=>mpSet(mp=>mp.names[id]=e.target.value);});
   document.querySelectorAll('[data-eopen]').forEach(b=>b.onclick=()=>{const id=+b.dataset.eopen; extOpen=extOpen===id?null:id; render();});
   document.querySelectorAll('[data-edel]').forEach(b=>b.onclick=()=>{extDel=+b.dataset.edel; render();});
   if($('extDelNo')) $('extDelNo').onclick=()=>{extDel=null;render();};
   if($('extDelYes')) $('extDelYes').onclick=()=>{const id=extDel; extDel=null; if(extOpen===id) extOpen=null;
-    mpSet(mp=>{mp.ext=mp.ext.filter(x=>x!==id); delete mp.names[id]; delete mp.xs[id]; delete mp.mh[id]; if(mp.lk) delete mp.lk[id];});};
+    const mp=clone(R.setup.mp), pp=clone(R.setup.pp||{opps:[],hc:{}}); mp.ext=mp.ext.filter(x=>x!==id); delete mp.names[id]; delete mp.xs[id]; delete mp.mh[id]; if(mp.lk) delete mp.lk[id]; if(mp.xoff) delete mp.xoff[id];
+    pp.opps=pp.opps.filter(x=>x!==id); if(pp.hc) delete pp.hc[id]; mutate(r=>{r.setup.mp=clone(mp); r.setup.pp=clone(pp);},{setup:{mp,pp}});};
   document.querySelectorAll('[data-bk]').forEach(b=>b.onclick=()=>{const k=+b.dataset.bk, i=+b.dataset.bi, g=mpSc(i,k), par=R.holes[i].par;
     mpSet(mp=>{const a=mp.xs[k]||(mp.xs[k]=Array(HOLES).fill(null)); a[i]=g==null?par:Math.max(1,g+(+b.dataset.d));});});
   const mhEdit=(key,f)=>{const [o,sd]=key.split('|'); mpSet(mp=>{const H=mhNorm(mp.mh[o]); f(H[sd]); mp.mh[o]=H;});};
@@ -1572,8 +1584,7 @@ function bindMp(){const $=id=>document.getElementById(id);
   document.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>mhEdit(b.dataset.mo,h=>{h.v[b.dataset.hp]=clampH((Number(h.v[b.dataset.hp])||0)+(+b.dataset.d));}));
   document.querySelectorAll('[data-mhh]').forEach(b=>b.onclick=()=>{const i=+b.dataset.hi;
     mhEdit(b.dataset.mhh,h=>{h.holes=h.holes.includes(i)?h.holes.filter(x=>x!==i):h.holes.concat([i]).sort((a,b)=>a-b);});});
-  document.querySelectorAll('[data-lkadd]').forEach(b=>b.onclick=()=>mpSet(mp=>{const pid=b.dataset.lkadd, id=Math.max(3,...mp.ext,...Object.keys(mp.names).map(Number))+1;
-    mp.ext.push(id); mp.names[id]=pName(curEv,pid); mp.xs[id]=Array(HOLES).fill(null); (mp.lk||(mp.lk={}))[id]=pid;}));
+  document.querySelectorAll('[data-lkadd]').forEach(b=>b.onclick=()=>{const pid=b.dataset.lkadd; extAdd((mp,id)=>{mp.names[id]=pName(curEv,pid); (mp.lk||(mp.lk={}))[id]=pid;});});
 }
 function bind(){
   const $=id=>document.getElementById(id);
