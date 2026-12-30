@@ -273,6 +273,11 @@ td .num{font-family:var(--font-num);font-size:21px;line-height:1.2}
 .mhside{display:grid;gap:6px;padding:8px 0;border-top:1px dashed var(--line)}
 .mhside .hname{font-weight:700}
 .mnp{display:grid;gap:4px;padding:6px 0 10px;border-bottom:1px dashed var(--line)}
+.olme{display:grid;gap:4px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.olmebig{font-size:22px;font-weight:800}
+.olmerow{display:flex;gap:10px;align-items:baseline}
+.olmerow span:first-child{min-width:6em;font-weight:700}
+.olmerow b{font-family:var(--font-num);font-size:18px;min-width:2.5em;text-align:right}
 .olrow{display:grid;grid-template-columns:4.5em 1fr;align-items:center;gap:6px;padding:4px 0}
 .olname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .olrow .chips{gap:4px}.olrow .chip{padding:6px 9px;font-size:13px}
@@ -596,7 +601,11 @@ function olSummary(){const t=olTotals(), act=[0,1,2,3].filter(k=>R.setup.lvOn||s
   return `<table class="oltab"><thead><tr><th></th>${OLM.map(([v,l])=>`<th>${l}</th>`).join('')}<th>合計</th></tr></thead><tbody>
     ${act.map(k=>`<tr class="${R.setup.me===k?'meh':''}"><td>${esc(N(k))}</td>${OLM.map(([v])=>`<td>${t.cnt[k][v]||''}</td>`).join('')}<td class="oltot">${t.pts[k]}</td></tr>`).join('')}</tbody></table>
     ${log.length?`<div class="note">${log.join('　')}</div>`:''}
-    <div class="note">数字はメダルの数、合計は点数（金4・銀3・銅2・鉄1・ダイヤ5）。</div>`;}
+    <div class="note">数字はメダルの数、合計は点数（金4・銀3・銅2・鉄1・ダイヤ5）。</div>
+    ${(()=>{const me=R.setup.me; if(me==null||!act.includes(me)) return '<div class="note">設定で「自分はどの人？」を選ぶと、自分から見た勝ち負けが出ます。</div>';
+      const sg=v=>v>0?'+'+v:v<0?'−'+(-v):'±0', col=v=>v>0?'var(--teamA)':v<0?'var(--teamB)':'var(--fg)', os=act.filter(k=>k!==me), ds=os.map(k=>t.pts[me]-t.pts[k]), tot=ds.reduce((a,b)=>a+b,0);
+      return `<div class="olme"><div class="olmebig" style="color:${col(tot)}">自分から見て ${sg(tot)}点</div>
+        ${os.map((k,j)=>`<div class="olmerow"><span>vs ${esc(N(k))}</span><b style="color:${col(ds[j])}">${sg(ds[j])}</b><span class="note">（${t.pts[me]}点 − ${t.pts[k]}点）</span></div>`).join('')}</div>`;})()}`;}
 function olText(){if(!R.setup.olOn) return []; const t=olTotals(); return ['オリンピック：'+[0,1,2,3].filter(k=>R.setup.lvOn||slotOn(k)).map(k=>`${N(k)} ${t.pts[k]}点`).join('、')];}
 function mpText(){return mpMatches().map(m=>`マッチ 自分 vs ${MN(m.b)}：${mpStatus(mpRun(m))}`).concat(ppText()).concat(olText());}
 
