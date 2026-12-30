@@ -273,6 +273,16 @@ td .num{font-family:var(--font-num);font-size:21px;line-height:1.2}
 .mhside{display:grid;gap:6px;padding:8px 0;border-top:1px dashed var(--line)}
 .mhside .hname{font-weight:700}
 .mnp{display:grid;gap:4px;padding:6px 0 10px;border-bottom:1px dashed var(--line)}
+.olrow{display:grid;grid-template-columns:4.5em 1fr;align-items:center;gap:6px;padding:4px 0}
+.olname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.olrow .chips{gap:4px}.olrow .chip{padding:6px 9px;font-size:13px}
+.chip.ol-g[aria-pressed="true"]{background:#c9a227;border-color:#c9a227;color:#fff}
+.chip.ol-s[aria-pressed="true"]{background:#9aa3ad;border-color:#9aa3ad;color:#fff}
+.chip.ol-b[aria-pressed="true"]{background:#b0703c;border-color:#b0703c;color:#fff}
+.chip.ol-i[aria-pressed="true"]{background:#5b6570;border-color:#5b6570;color:#fff}
+.chip.ol-d[aria-pressed="true"]{background:#3a8fd6;border-color:#3a8fd6;color:#fff}
+.oltab{width:100%}.oltab th,.oltab td{text-align:center;padding:6px 2px;font-variant-numeric:tabular-nums}
+.oltab td:first-child{text-align:left;font-weight:700}.oltab .oltot{font-family:var(--font-num);font-size:20px;font-weight:800}
 .tsrow{display:flex;align-items:center;gap:10px;margin-top:6px}
 .npc{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .extra{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -379,12 +389,12 @@ const HOLES=18;
 const LS='vegas-local-v1';
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const clone=o=>JSON.parse(JSON.stringify(o));
-function blankHole(){return {par:4,s:[null,null,null,null],h:[0,0,0,0],partner:null,np:null,carry:0,npc:0,mult:1,putt:null};}
+function blankHole(){return {par:4,s:[null,null,null,null],h:[0,0,0,0],partner:null,np:null,carry:0,npc:0,mult:1,putt:null,ol:[null,null,null,null]};}
 function blankHoles(){return Array.from({length:HOLES},blankHole);}
 function defaultSetup(){return {me:null,date:'',course:'',names:['Aさん','Bさん','Cさん','Dさん'],order:[0,1,2,3],orderSet:false,lvSeen:false,mpSeen:false,lvOn:false,mpOn:false,puttOn:false,startIn:false,dispOrder:[0,1,2,3],multMode:'score',mode:'rotate',fixedPartner:1,
   hcp:['none','none','none','none'],hcpPar:[0,1,2,3].map(()=>({3:0,4:0,5:0})),split:false,
   hcp2:['none','none','none','none'],hcpPar2:[0,1,2,3].map(()=>({3:0,4:0,5:0})),
-  mp:defaultMp(),ppOn:false,ppSeen:false,pp:{opps:[],hc:{}}};}
+  mp:defaultMp(),olOn:false,olSeen:false,ppOn:false,ppSeen:false,pp:{opps:[],hc:{}}};}
 // マッチプレー：opps=対戦する同伴者, ext=場外の人のid(4〜), names/xs=場外の人の名前とスコア, mh=対戦ごとのハンデ
 function defaultMp(){return {opps:[],ext:[],names:{},xs:{},mh:{},ts:{},cap:true,lk:{}};}
 function fixSetup(s){if(s.lvOn===undefined) s.lvOn=true; if(s.puttOn===undefined) s.puttOn=s.me!=null; if(s.mpOn===undefined) s.mpOn=!!(s.mp&&((s.mp.opps||[]).length||(s.mp.ext||[]).length));
@@ -573,7 +583,22 @@ function mpSummary(clickable){const ms=mpMatches(); if(!ms.length) return '';
           ${x.npLog.length?`<div class="note">（${x.npLog.map(e=>`${e.i+1}番：${e.v==='none'?'どちらも外した':`${e.v==='me'?'自分':nm} ${e.v==='me'?'+':'−'}${e.g}`}`).join('、')}${x.npPot?`、持ち越し${x.npPot}`:''}）</div>`:''}</div>`;})():''}
       <div class="mgrid">${x.cells.map((c,i)=>{const n=x.np[i]; return `<div class="mc ${!c?'':c.after?'off':c.r>0?'a':c.r<0?'b':''} ${clickable&&i===L.cur?'cur':''}" ${clickable?`data-go="${i}"`:''}>${i+1}${n?`<i class="npm ${n.v==='me'?'a':n.v==='op'?'b':''}">${n.v==='none'?'外':'N'}</i>`:''}<b>${!c?'·':c.after?'–':c.up===0?'AS':Math.abs(c.up)}</b></div>`;}).join('')}</div></div>`;}).join('')}</div>
     <div class="note">マスの色＝そのホールに勝った人（<span class="na">青</span>は自分、<span class="nb">赤</span>は相手、白は引き分け）。数字＝その時点で何ホール（つみ・ニアピンありは何ポイント）リードしているか。AS＝同点。${ms.some(m=>mpNp(m.b))?'N＝ニアピン（青は自分・赤は相手）、外＝どちらも外した。':''}</div>`;}
-function mpText(){return mpMatches().map(m=>`マッチ 自分 vs ${MN(m.b)}：${mpStatus(mpRun(m))}`).concat(ppText());}
+/* ---------- オリンピック（グリーン上で遠い人から1パットで入れるとメダル） ---------- */
+const OLM=[['g','金',4],['s','銀',3],['b','銅',2],['i','鉄',1],['d','ダイヤ',5]], OLP={g:4,s:3,b:2,i:1,d:5}, OLN={g:'金',s:'銀',b:'銅',i:'鉄',d:'ダイヤ'};
+const olOf=H=>H.ol||[null,null,null,null];
+function olTotals(){const pts=[0,0,0,0], cnt=[0,1,2,3].map(()=>({g:0,s:0,b:0,i:0,d:0}));
+  R.holes.forEach(H=>olOf(H).forEach((m,k)=>{if(m&&OLP[m]){pts[k]+=OLP[m]; cnt[k][m]++;}})); return {pts,cnt};}
+function olHoleCard(i){if(!R.setup.olOn) return ''; const H=R.holes[i], o=olOf(H), act=[0,1,2,3].filter(k=>R.setup.lvOn||slotOn(k));
+  return `<section class="card"><div class="label">オリンピック</div>${act.map(k=>`<div class="olrow"><span class="olname">${esc(N(k))}</span><div class="chips" data-ol="${k}">${OLM.map(([v,l])=>`<button class="chip ol-${v}" data-v="${v}" aria-pressed="${o[k]===v}">${l}</button>`).join('')}</div></div>`).join('')}
+    <div class="note">金4・銀3・銅2・鉄1・ダイヤ（チップイン）5点。もう一度押すと取り消し。金・銀・銅・鉄は1ホールに1人ずつ。</div></section>`;}
+function olSummary(){const t=olTotals(), act=[0,1,2,3].filter(k=>R.setup.lvOn||slotOn(k));
+  const log=R.holes.map((H,i)=>{const o=olOf(H), e=act.filter(k=>o[k]).map(k=>`${esc(N(k))}${OLN[o[k]]}`); return e.length?`${i+1}番：${e.join('・')}`:'';}).filter(Boolean);
+  return `<table class="oltab"><thead><tr><th></th>${OLM.map(([v,l])=>`<th>${l}</th>`).join('')}<th>合計</th></tr></thead><tbody>
+    ${act.map(k=>`<tr class="${R.setup.me===k?'meh':''}"><td>${esc(N(k))}</td>${OLM.map(([v])=>`<td>${t.cnt[k][v]||''}</td>`).join('')}<td class="oltot">${t.pts[k]}</td></tr>`).join('')}</tbody></table>
+    ${log.length?`<div class="note">${log.join('　')}</div>`:''}
+    <div class="note">数字はメダルの数、合計は点数（金4・銀3・銅2・鉄1・ダイヤ5）。</div>`;}
+function olText(){if(!R.setup.olOn) return []; const t=olTotals(); return ['オリンピック：'+[0,1,2,3].filter(k=>R.setup.lvOn||slotOn(k)).map(k=>`${N(k)} ${t.pts[k]}点`).join('、')];}
+function mpText(){return mpMatches().map(m=>`マッチ 自分 vs ${MN(m.b)}：${mpStatus(mpRun(m))}`).concat(ppText()).concat(olText());}
 
 /* ---------- ピンポンパン（前半＝ピン・後半＝ポン・合計＝パン、それぞれ1ポイント） ---------- */
 function ppMatches(){const s=R.setup; if(s.me==null||!s.ppOn||!s.pp) return [];
@@ -767,7 +792,7 @@ function endCard(){
 function hcpBlock(s,h){const T=h?s.hcp2:s.hcp, P=h?s.hcpPar2:s.hcpPar;
   return `<div class="hcpgrid">${[0,1,2,3].map(k=>`<div class="hcpp"><div class="hname">${esc(N(k))}</div><div class="chips" data-hcp="${k}" data-half="${h}">${[['none','なし'],['all1','オール1'],['par','パー別'],['hole','ホールごと']].map(([v,l])=>`<button class="chip" data-hv="${v}" aria-pressed="${T[k]===v}">${l}</button>`).join('')}</div>${T[k]==='par'?`<div class="parh">${[3,4,5].map(p=>`<div class="mini-step"><span>パー${p}</span><button data-pk="${k}" data-pp="${p}" data-half="${h}" data-d="-1" aria-label="パー${p}のハンデを減らす">−</button><b>${fmtH(P[k][p])}</b><button data-pk="${k}" data-pp="${p}" data-half="${h}" data-d="1" aria-label="パー${p}のハンデを増やす">＋</button></div>`).join('')}</div>`:''}</div>`).join('')}</div>`;}
 // ラスベガス・マッチプレーを「する／しない」
-function onOff(kind,on){const nm=kind==='lv'?'ラスベガス':kind==='mp'?'マッチプレー':'ピンポンパン';
+function onOff(kind,on){const nm=kind==='lv'?'ラスベガス':kind==='mp'?'マッチプレー':kind==='pp'?'ピンポンパン':'オリンピック';
   return `<section class="card"><div class="label">${nm}を</div><div class="chips onoff" id="${kind}On"><button class="chip" data-on="1" aria-pressed="${on}">する</button><button class="chip" data-on="0" aria-pressed="${!on}">しない</button></div>
     ${kind==='lv'&&on?'<div class="note">ラスベガスは4人で行います。</div>':''}${kind==='lv'&&!on?'<div class="note">しない時は、スコア画面はスコアの入力だけになります。2人・3人の組では、使わない欄の名前を消すと、その欄は表示されません。</div>':''}</section>`;}
 function vSetup(){
@@ -827,6 +852,8 @@ function vSetup(){
   <button class="btn ${s.ppSeen?'ghost':'ordbtn'} secbtn" id="ppToggle" aria-expanded="${ppOpen}">ピンポンパン<span>${ppOpen?'閉じる ▲':(s.ppOn?'する':'しない')+'・設定 ▼'}</span></button>
   ${ppOpen?onOff('pp',s.ppOn)+(s.ppOn?ppSetupCard(s):''):''}
   ${(mpOpen&&s.mpOn)||(ppOpen&&s.ppOn)?extCard(s):''}
+  <button class="btn ${s.olSeen?'ghost':'ordbtn'} secbtn" id="olToggle" aria-expanded="${olOpen}">オリンピック<span>${olOpen?'閉じる ▲':(s.olOn?'する':'しない')+'・設定 ▼'}</span></button>
+  ${olOpen?onOff('ol',s.olOn)+(s.olOn?`<section class="card"><div class="note">グリーン上でカップから遠い順に、1パットで入れた人にメダル。金（一番遠い）4点・銀3点・銅2点・鉄（一番近い）1点、ダイヤ（グリーンの外からチップイン）5点。取った点をそのまま足します。スコア画面で1人ずつ選びます。同じ組の人と共有されます。</div></section>`:''):''}
   <button class="btn" id="go">スコア入力へ</button>
   <div id="roundArea">${roundCard()}</div>`;
 }
@@ -941,6 +968,7 @@ function vHole(){
     <div><div class="label">倍率</div><div class="mini-step big"><button data-x="mult" data-d="-1" aria-label="倍率を下げる">−</button><b>×${Number(H.mult)||1}</b><button data-x="mult" data-d="1" aria-label="倍率を上げる">＋</button></div></div>
   </div></section>
   <section class="result">${res}</section>`:''}
+  ${olHoleCard(i)}
   ${mpHoleCard(i)}`;
 }
 // ラスベガス集計の名前：列の幅に入る一番大きい文字にする（上限16px）。1行で11pxより小さくなる時は2行に分ける
@@ -975,7 +1003,7 @@ function sumTable(clickable){
 }
 function vSum(){const hd=(t,sub,side)=>`<h2 class="sumhead">${t}${side?`<span class="hside">${esc(side)}</span>`:''}${sub?`<small>${esc(sub)}</small>`:''}</h2>`;
   const golf=L.link&&curEv?(curEv.course||''):(R.setup.course||'');
-  return `${R.setup.lvOn?`${hd('ラスベガス',R.setup.course)}<section class="card">${sumTable(true)}</section>`:''}${hd('スコアカード','同組',golf)}<section class="card">${scoreCards()}</section>${mpMatches().length?`${hd('マッチプレー')}<section class="card">${mpSummary(false)}</section>`:''}${ppMatches().length?`${hd('ピンポンパン')}<section class="card">${ppSummary()}</section>`:''}${L.link&&curEv?`${hd('順位表','Gross')}<section class="card">${rankHtml(rankRows(curEv),curEv.pars,L.link.pid)}</section>`:''}<div id="roundArea">${roundCard()}</div>`;}
+  return `${R.setup.lvOn?`${hd('ラスベガス',R.setup.course)}<section class="card">${sumTable(true)}</section>`:''}${hd('スコアカード','同組',golf)}<section class="card">${scoreCards()}</section>${mpMatches().length?`${hd('マッチプレー')}<section class="card">${mpSummary(false)}</section>`:''}${ppMatches().length?`${hd('ピンポンパン')}<section class="card">${ppSummary()}</section>`:''}${R.setup.olOn?`${hd('オリンピック','同組')}<section class="card">${olSummary()}</section>`:''}${L.link&&curEv?`${hd('順位表','Gross')}<section class="card">${rankHtml(rankRows(curEv),curEv.pars,L.link.pid)}</section>`:''}<div id="roundArea">${roundCard()}</div>`;}
 function vHistInner(){
   const list=allHistory();
   if(histOpen){const rec=list.find(h=>h.id===histOpen); if(!rec){histOpen=null;return vHist();}
@@ -1085,7 +1113,7 @@ function grpStart(ev,g){const G=ev.groups&&ev.groups[g]; if(!G||!G.members.lengt
 const stTag=st=>`<span class="sttag${st==='in'?' in':''}">${st==='in'?'IN':'OUT'}</span>`;
 const evTitle=ev=>ev.course||ev.name||'コンペ'; // 履歴の見出しはゴルフ場名
 
-let dispPick=null, lvOpen=false, mpOpen=false, ppOpen=false, orgPick=null, curEv=null, J={step:'code',code:'',msg:'',early:false,me:null,picks:[]}, galMsg='', galEarly=false, orgMsg='', grmAsk=null, ormAsk=null, evDelAsk=null, orgEdit=null, prmAsk=null, rankOpen=null, regMsg='', regDel=false, busy=false;
+let dispPick=null, lvOpen=false, mpOpen=false, ppOpen=false, olOpen=false, orgPick=null, curEv=null, J={step:'code',code:'',msg:'',early:false,me:null,picks:[]}, galMsg='', galEarly=false, orgMsg='', grmAsk=null, ormAsk=null, evDelAsk=null, orgEdit=null, prmAsk=null, rankOpen=null, regMsg='', regDel=false, busy=false;
 let REG=null, HIST=[], unsubH=null, regStep=null, regMail='', regLink='';
 
 // 登録の状態と履歴の読み込み
@@ -1104,15 +1132,15 @@ if(B.auth.isLink(location.href)){regLink=location.href; regStep='sent'; L.view='
 function gsProject(R0,mem){const pid=k=>(k!=null&&mem[k])||null, s=R0.setup;
   const pair=k=>k==null||!mem[0]||!mem[k]?null:[mem[0],mem[k]].sort().join('+'); // 0番の人とパートナーの組を、IDの組で表す
   const per=a=>{const o={}; for(let k=0;k<4;k++) if(mem[k]) o[mem[k]]=clone(a[k]); return o;};
-  const st={lvOn:!!s.lvOn,mode:s.mode,multMode:s.multMode||'score',split:!!s.split,orderSet:!!s.orderSet,
+  const st={lvOn:!!s.lvOn,olOn:!!s.olOn,mode:s.mode,multMode:s.multMode||'score',split:!!s.split,orderSet:!!s.orderSet,
     pair:pair(s.fixedPartner),order:(s.order||[]).map(pid),hcp:per(s.hcp),hcpPar:per(s.hcpPar),hcp2:per(s.hcp2),hcpPar2:per(s.hcpPar2)};
-  const holes={}; R0.holes.forEach((H,i)=>{holes[i]={np:pid(H.np),npc:Number(H.npc)||0,carry:Number(H.carry)||0,mult:Number(H.mult)||1,pair:pair(H.partner),h:per(H.h)};});
+  const holes={}; R0.holes.forEach((H,i)=>{holes[i]={np:pid(H.np),npc:Number(H.npc)||0,carry:Number(H.carry)||0,mult:Number(H.mult)||1,pair:pair(H.partner),h:per(H.h),ol:per(olOf(H))};});
   return {setup:st,holes};}
 function gsApply(R0,d,mem){if(!d) return; const slot=id=>{const k=mem.indexOf(id); return k<0?null:k;}, s=R0.setup, st=d.setup||{};
   const partnerOf=pr=>{if(!pr) return null; const [x,y]=String(pr).split('+'); const me=mem[0];
     if(x===me||y===me) return slot(x===me?y:x); const o=[1,2,3].find(k=>mem[k]&&mem[k]!==x&&mem[k]!==y); return o==null?null:o;};
   const per=(o,a)=>{if(!o) return; for(let k=0;k<4;k++) if(mem[k]&&o[mem[k]]!=null) a[k]=clone(o[mem[k]]);};
-  ['lvOn','mode','multMode','split','orderSet'].forEach(k=>{if(st[k]!==undefined) s[k]=st[k];});
+  ['lvOn','olOn','mode','multMode','split','orderSet'].forEach(k=>{if(st[k]!==undefined) s[k]=st[k];});
   if(st.pair!==undefined){const p=partnerOf(st.pair); if(p!=null) s.fixedPartner=p;}
   if(Array.isArray(st.order)){const o=st.order.map(slot).filter(k=>k!=null); s.order=o.concat([0,1,2,3].filter(k=>!o.includes(k)));}
   per(st.hcp,s.hcp); per(st.hcpPar,s.hcpPar); per(st.hcp2,s.hcp2); per(st.hcpPar2,s.hcpPar2);
@@ -1120,7 +1148,8 @@ function gsApply(R0,d,mem){if(!d) return; const slot=id=>{const k=mem.indexOf(id
     if(h.np!==undefined) H.np=h.np==null?null:slot(h.np);
     ['npc','carry','mult'].forEach(k=>{if(h[k]!==undefined) H[k]=h[k];});
     if(h.pair!==undefined) H.partner=partnerOf(h.pair);
-    if(h.h) per(h.h,H.h);});}
+    if(h.h) per(h.h,H.h);
+    if(h.ol){const o=olOf(H).slice(); for(let k=0;k<4;k++) if(mem[k]&&h.ol[mem[k]]!==undefined) o[k]=h.ol[mem[k]]; H.ol=o;}});}
 // 変わったところだけを取り出す（2人が別々のホールを同時に入れても、上書きし合わないように）
 function gsDiff(a,b){const out={}; let any=false;
   for(const k of new Set([...Object.keys(a||{}),...Object.keys(b||{})])){const x=a&&a[k], y=b&&b[k];
@@ -1529,12 +1558,13 @@ function vHelp(){
     </ul>
     <p class="ex"><b>例</b>　Aチーム 4と5、Bチーム 5と6 → 前は4対5でA+1、後も5対6でA+1 → <b>Aが+2</b></p>
     <p class="ex"><b>例</b>　パー4で、Aチーム 3と5、Bチーム 4と6 → Aのバーディーで、Bは前6・後4に入れ替え。前は3対6でA+3、後は5対4でAが負けたので0、バーディー賞+1 → <b>Aが+4</b></p>`)}
-  ${sec('5. マッチプレー・ピンポンパン',`
+  ${sec('5. マッチプレー・ピンポンパン・オリンピック',`
     <p>自分と相手の1対1で、ホールごとに勝ち負けを数えます。勝ちが決まっても18Hまで数えます。</p>
     <p class="ex"><b>例</b>　自分が10ホール勝ち、相手が6ホール勝ち、2ホール引き分け → <b>4ホール勝ち越し</b></p>
     <p><b>ニアピン</b>：設定で「あり」にすると、パー3でニアピンを取った人に1ポイント。どちらも外した時は次のパー3に持ち越し（例：3番で外し、7番で取ると2ポイント）。</p>
     <p><b>つみ</b>：設定で「あり」にすると、引き分けのホールを次に持ち越し、次に勝った人に足します（1H・2Hが引き分けで3Hに勝つと3ポイント）。</p>
     <p><b>ピンポンパン</b>：前半（ピン）・後半（ポン）・合計（パン）の打数を相手と比べ、勝ちは+1、負けは−1。全勝で3ポイント。マッチプレーをしなくても使えます。ハンデは自分と相手それぞれに前半・後半ごとに入れます（+付きは足す）。</p>
+    <p><b>オリンピック</b>：グリーン上でカップから遠い順に、1パットで入れた人にメダル。金4・銀3・銅2・鉄1・ダイヤ（チップイン）5点で、取った点をそのまま足す。スコア画面で1人ずつ選ぶ。同じ組の人と共有される。</p>
     <p><b>共有</b>：IDで参加している人どうしなら、マッチプレーとピンポンパンの対戦・ハンデ・つみは、相手のスマホにも自動で出ます。</p>
     <p>途中は「2ホール勝ち越し（残り5H）」のように出ます。マスの数字は、その時点で何ホールリードしているか（同点はAS）。</p>`)}
   ${sec('6. 登録と履歴',`
@@ -1562,6 +1592,9 @@ function extAdd(fill){const mp=clone(R.setup.mp), pp=clone(R.setup.pp||{opps:[],
 function mpSet(f){const mp=clone(R.setup.mp); f(mp); mutate(r=>r.setup.mp=clone(mp),{setup:{mp}});}
 function ppSet(f){const pp=clone(R.setup.pp||{opps:[],hc:{}}); if(!pp.hc) pp.hc={}; f(pp); mutate(r=>r.setup.pp=clone(pp),{setup:{pp}});}
 function bindPP(){
+  document.querySelectorAll('[data-ol]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-v]'); if(!b) return; const k=+g.dataset.ol, v=b.dataset.v, i=L.cur;
+    const o=olOf(R.holes[i]).slice(); if(o[k]===v) o[k]=null; else {if(v!=='d') o.forEach((x,j)=>{if(x===v) o[j]=null;}); o[k]=v;}
+    mutate(r=>{r.holes[i].ol=o.slice();},holePatch(i,{ol:{...o}}));});
   document.querySelectorAll('[data-mnp]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-v]'); if(!b) return; const o=g.dataset.mnp, i=L.cur, v=b.dataset.v;
     mpSet(mp=>{const W=(mp.npw||(mp.npw={})), w=W[o]||(W[o]={}); if(w[i]===v) delete w[i]; else w[i]=v;});});
   document.querySelectorAll('[data-ppo]').forEach(b=>b.onclick=()=>{const o=+b.dataset.ppo; ppSet(pp=>{pp.opps=pp.opps.includes(o)?pp.opps.filter(x=>x!==o):pp.opps.concat([o]);});});
@@ -1635,9 +1668,10 @@ function bind(){
     $('meSel').onclick=e=>{const b=e.target.closest('[data-me]'); if(!b) return; const v=b.dataset.me===''?null:+b.dataset.me; mutate(r=>r.setup.me=v,{setup:{me:v}});};
     if($('puttSel')) $('puttSel').onclick=e=>{const b=e.target.closest('[data-pt]'); if(!b) return; const v=b.dataset.pt==='1'; mutate(r=>r.setup.puttOn=v,{setup:{puttOn:v}});};
     // ラスベガス・マッチプレーの設定を開く／閉じる（一度開くと、ボタンは普通の色に戻る）
-    document.querySelectorAll('#lvOn [data-on],#mpOn [data-on],#ppOn [data-on]').forEach(b=>b.onclick=()=>{const f=b.closest('.onoff').id, v=b.dataset.on==='1';
+    document.querySelectorAll('#lvOn [data-on],#mpOn [data-on],#ppOn [data-on],#olOn [data-on]').forEach(b=>b.onclick=()=>{const f=b.closest('.onoff').id, v=b.dataset.on==='1';
       mutate(r=>r.setup[f]=v,{setup:{[f]:v}});});
     $('lvToggle').onclick=()=>{lvOpen=!lvOpen; if(lvOpen&&!R.setup.lvSeen) mutate(r=>r.setup.lvSeen=true,{setup:{lvSeen:true}}); else render();};
+    $('olToggle').onclick=()=>{olOpen=!olOpen; if(olOpen&&!R.setup.olSeen) mutate(r=>r.setup.olSeen=true,{setup:{olSeen:true}}); else render();};
     $('ppToggle').onclick=()=>{ppOpen=!ppOpen; if(ppOpen&&!R.setup.ppSeen) mutate(r=>r.setup.ppSeen=true,{setup:{ppSeen:true}}); else render();};
     $('mpToggle').onclick=()=>{mpOpen=!mpOpen; if(mpOpen&&!R.setup.mpSeen) mutate(r=>r.setup.mpSeen=true,{setup:{mpSeen:true}}); else render();};
     $('go').onclick=()=>setTab('hole');
