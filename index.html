@@ -219,6 +219,10 @@ input[type=email]{font:inherit;font-size:17px;color:var(--fg);background:var(--b
 .step{display:flex;align-items:center;gap:4px}
 .step button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:20px;cursor:pointer}
 .step .val{font-family:var(--font-num);font-size:30px;font-weight:700;width:42px;text-align:center;font-variant-numeric:tabular-nums}
+.puttrow{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:13px;font-weight:700;color:var(--muted)}
+.puttrow small{display:block;font-weight:500;font-size:11px}
+.step.small button{width:34px;height:34px;font-size:18px}
+.step.small .val{font-size:22px;min-width:1.6em;color:var(--fg)}
 .hh{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);grid-column:1/-1}
 .hh input{width:64px;padding:4px 8px}
 .result{border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);background:var(--card)}
@@ -894,6 +898,7 @@ function vHole(){
         <span>${esc(N(k))}${scoreBadge(H.s[k],H.par)}</span>
         ${LV?`<span class="sub">${hc?`${hc<0?'プラスハンデ':'ハンデ'}${fmtH(hc)} → ネット ${H.s[k]==null?'–':net(i,k)}${hc>0&&H.s[k]!=null&&usedHcp(i,k)<hc?'（パーまで）':''}`:'ハンデなし'}</span>`:''}</div>
       <div class="step"><button data-k="${k}" data-d="-1" aria-label="${esc(N(k))} 1打減らす">−</button><span class="val">${H.s[k]??'–'}</span><button data-k="${k}" data-d="1" aria-label="${esc(N(k))} 1打増やす">＋</button></div>
+      ${PT()&&k===R.setup.me?`<div class="puttrow"><span>パット数<small>自分用</small></span><div class="step small" id="putt"><button data-pd="-1" aria-label="パットを1減らす">−</button><span class="val">${H.putt??'–'}</span><button data-pd="1" aria-label="パットを1増やす">＋</button></div></div>`:''}
       ${LV&&hcfg(i).type[k]==='hole'?`<div class="hh">このホールのハンデ<div class="mini-step"><button data-hk="${k}" data-d="-1" aria-label="ハンデを減らす">−</button><b>${fmtH(H.h[k])}</b><button data-hk="${k}" data-d="1" aria-label="ハンデを増やす">＋</button></div></div>`:''}
     </div>`}).join('');
   let res;
@@ -928,7 +933,6 @@ function vHole(){
   </section>
   <section class="card" id="players">${players}</section>
   ${kan}
-  ${PT()?`<section class="card mine"><div class="row" style="justify-content:space-between"><div><div class="label">パット数（${esc(N(R.setup.me))}・自分用）</div><div class="note">計算には入りません</div></div><div class="step" id="putt"><button data-pd="-1" aria-label="パットを1減らす">−</button><span class="val">${H.putt??'–'}</span><button data-pd="1" aria-label="パットを1増やす">＋</button></div></div></section>`:''}
   ${LV?`${H.par===3?`  <section class="card"><div class="label">ニアピン</div><div class="chips" id="np"><button class="chip" data-np="" aria-pressed="${H.np==null}">なし</button>${[0,1,2,3].map(k=>`<button class="chip" data-np="${k}" aria-pressed="${H.np===k}">${esc(N(k))}</button>`).join('')}</div>
     ${H.np!=null?`<div class="npc"><div><div class="label">ニアピンの持ち越しポイント</div><div class="note">${esc(N(H.np))}のチームに入ります</div></div><div class="mini-step big"><button data-x="npc" data-d="-1" aria-label="ニアピンの持ち越しを減らす">−</button><b>${Number(H.npc)||0}</b><button data-x="npc" data-d="1" aria-label="ニアピンの持ち越しを増やす">＋</button></div></div>`:''}</section>
   `:''}
